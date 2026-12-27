@@ -1,4 +1,4 @@
-"""Reading the whole-number columns of the sections HBT1, XTR1 and LIN1."""
+"""The whole-number columns of the sections HBT1, XTR1 and LIN1."""
 
 import ctypes
 
@@ -19,6 +19,7 @@ COLUMNS = {
     'random': RANDOM.integers(LOWEST, HIGHEST, 2000).tolist(),
 }
 NUMBERS = 40  # the longest column that is tried
+SPARE = 16  # bytes behind the room of the writer
 
 
 def groups_by_the_rule(differences):
@@ -38,6 +39,23 @@ def groups_by_the_rule(differences):
 def differences_of(values):
     wrapped = np.diff(np.array(values, np.int64), prepend=np.int64(0))
     return wrapped.tolist()
+
+
+def write_totals(numbers, room):
+    """What the C writer returns, and what it puts into some bytes of 170.
+
+    The last ones are not room for it, so they have to stay as they are.
+    """
+    numbers = np.array(numbers, np.int64)
+    out = np.full(room + SPARE, 170, np.uint8)
+    length = level_blocks.L.carnet_write_totals(
+        numbers.ctypes.data_as(ctypes.c_void_p),
+        ctypes.c_int64(len(numbers)),
+        out.ctypes.data_as(ctypes.c_void_p),
+        ctypes.c_int64(room),
+    )
+    assert out[room:].tolist() == [170] * SPARE
+    return length, out
 
 
 def nanoseconds(count):
@@ -71,6 +89,18 @@ def test_totals_by_the_rule(name):
 
 @pytest.mark.parametrize('name', COLUMNS)
 def test_the_writer_follows_the_rule(name):
+    raw = groups_by_the_rule(differences_of(COLUMNS[name]))
+    length, out = write_totals(COLUMNS[name], len(raw))
+    assert out[:length].tolist() == raw.tolist()
+
+
+def test_the_writer_stops_where_its_room_ends():
+    for room in range(len(groups_by_the_rule([1, 999, -70000]))):
+        assert write_totals([1, 1000, -69000], room)[0] == -1
+
+
+@pytest.mark.parametrize('name', COLUMNS)
+def test_a_packed_column_comes_back(name):
     packed = level_blocks._pack_cols({'a': COLUMNS[name]}, ('a',))
     back = level_blocks._unpack_cols(packed, ('a',))['a']
     assert back.tolist() == COLUMNS[name]

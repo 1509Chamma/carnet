@@ -590,6 +590,35 @@ LP_EXPORT u64 carnet_xxh(const u8*p,i64 len){ const u8*e=p+len; u64 h;
 #define NUMBER_BITS 64
 #define NANOSECOND_LIMIT 1000 /* the nanoseconds of a time below a microsecond are smaller than this */
 
+// Writes the groups of one number to to[at] and the bytes behind it.
+// Returns the place behind them, or -1 if they do not fit in the room bytes at to.
+static inline i64 write_groups(u64 coded, u8 *to, i64 room, i64 at) {
+  while (coded >= ANOTHER_GROUP) {
+    if (at == room) return -1;
+    to[at++] = (u8)(coded | ANOTHER_GROUP);
+    coded >>= GROUP_BITS;
+  }
+  if (at == room) return -1;
+  to[at++] = (u8)coded;
+  return at;
+}
+
+// Writes count numbers as their differences to the room bytes at to. Ten bytes for each number are always enough.
+// Returns the bytes written, or -1 if they do not fit.
+LP_EXPORT i64 carnet_write_totals(const i64 *numbers, i64 count, u8 *to, i64 room) {
+  i64 at = 0;
+  u64 before = 0;
+  for (i64 i = 0; i < count; i++) {
+    const u64 difference = (u64)numbers[i] - before;
+    const u64 is_negative = difference >> (NUMBER_BITS - 1);
+    const u64 coded = (difference << 1) ^ (0 - is_negative); /* zigzag coding */
+    at = write_groups(coded, to, room, at);
+    if (at < 0) return -1;
+    before = (u64)numbers[i];
+  }
+  return at;
+}
+
 // Reads the groups of one number, the first of them at from[at], into *coded.
 // Returns the place behind them, or -1 if the bytes end too early or the number has more than 64 bits.
 static inline i64 read_groups(const u8 *from, i64 length, i64 at, u64 *coded) {
