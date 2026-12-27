@@ -555,7 +555,7 @@ LP_EXPORT i64 snap_rebuild(i64 M,const u32*nb,const u32*na,const i32*P,const i64
       if(s)ona[m]=(u32)(o-st); else onb[m]=(u32)(o-st); }
     pb=cur; pnb=onb[m]; pna=ona[m]; }
   return o; }
-LP_EXPORT i64 huf_dec_n(const u8*src,i64 slen,u8*dst,i64 n){return huf_dec(src,slen,dst,n);}   // src must have 64 readable bytes after slen
+LP_EXPORT i64 huf_dec_n(const u8*src,i64 slen,u8*dst,i64 n){return huf_dec(src,slen,dst,n);}   // reads only the slen bytes at src, whatever they hold
 LP_EXPORT i64 huf_dec_pub(const u8*src,u8*dst,i64 n){(void)src;(void)dst;(void)n;return -1;}            // removed: it had no bound on the input; use huf_dec_n
 
 // ---------------------------------------------------------------- XXH64 (seed 0), the checksum of every block and section
@@ -577,6 +577,58 @@ LP_EXPORT u64 carnet_xxh(const u8*p,i64 len){ const u8*e=p+len; u64 h;
   if(p+4<=e){ u32 k;memcpy(&k,p,4); h^=(u64)k*XP1; h=xrotl(h,23)*XP2+XP3; p+=4; }
   while(p<e){ h^=(*p++)*XP5; h=xrotl(h,11)*XP1; }
   h^=h>>33; h*=XP2; h^=h>>29; h*=XP3; h^=h>>32; return h; }
+
+// ---------------------------------------------------------------- whole-number columns (sections HBT1, XTR1 and LIN1)
+// docs/SPEC.md section 9 has the layout. Each number is stored as its difference from the one before it (the first from
+// 0). Zigzag coding turns the differences 0, -1, 1, -2, 2 ... into 0, 1, 2, 3, 4 ..., so odd means below zero. The
+// result is cut into groups of 7 bits, the lowest first, and each group takes a byte. The top bit of a byte says that
+// another group of the same number follows. For example, 700 is 1400 after zigzag coding, which is 10 * 128 + 120. It
+// takes two bytes: 120 with the top bit set, then 10.
+#define GROUP_BITS 7
+#define GROUP_VALUE 0x7f   /* the 7 bits of the number in a byte */
+#define ANOTHER_GROUP 0x80 /* the top bit of a byte */
+#define NUMBER_BITS 64
+#define NANOSECOND_LIMIT 1000 /* the nanoseconds of a time below a microsecond are smaller than this */
+
+// Reads count numbers from the length bytes at from and adds up their differences.
+// Returns 0, or -1 if the bytes are not exactly count numbers of at most 64 bits.
+LP_EXPORT i64 carnet_read_totals(const u8 *from, i64 length, i64 *to, i64 count) {
+  i64 at = 0;
+  u64 total = 0;
+  for (i64 i = 0; i < count; i++) {
+    u64 coded = 0;
+    int shift = 0;
+    u8 byte;
+    do {
+      if (at == length || shift >= NUMBER_BITS) return -1;
+      byte = from[at++];
+      coded |= (u64)(byte & GROUP_VALUE) << shift;
+      shift += GROUP_BITS;
+    } while (byte & ANOTHER_GROUP);
+    total += (coded >> 1) ^ (0 - (coded & 1)); /* undoes the zigzag coding */
+    to[i] = (i64)total;
+  }
+  return at == length ? 0 : -1;
+}
+
+// Reads count numbers from the length bytes at from, without adding up the differences. This is for a column that holds
+// the running total of nanoseconds: the difference of a message is its number of nanoseconds, 0 to 999.
+// Returns 0, or -1 if the bytes are not exactly count such numbers.
+LP_EXPORT i64 carnet_read_nanoseconds(const u8 *from, i64 length, uint16_t *to, i64 count) {
+  i64 at = 0;
+  int wrong = 0; /* whether one of them was not 0 to 999 */
+  for (i64 i = 0; i < count; i++) {
+    if (at == length) return -1;
+    u32 coded = from[at++];
+    if (coded & ANOTHER_GROUP) {
+      if (at == length) return -1;
+      coded = (coded & GROUP_VALUE) | (u32)from[at++] << GROUP_BITS; /* too large if a third group follows */
+    }
+    wrong |= coded >= 2 * NANOSECOND_LIMIT || (coded & 1); /* a negative number is odd */
+    to[i] = (uint16_t)(coded >> 1);
+  }
+  return wrong || at != length ? -1 : 0;
+}
 
 // ---------------------------------------------------------------- the order in which the feed listed the rows of a group (a side of a message, or a whole message)
 // The format stores the rows of a side best price first. If the feed listed them otherwise, that listing is one of k! arrangements of the group's k rows and is

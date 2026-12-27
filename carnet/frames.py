@@ -247,12 +247,12 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
         recv_ns = decoded['recv_ns']; exch_us = decoded['msg_exch_us']; exch_us_per_row = decoded['exch_us']
         if 'side' in need: side = decoded['side'].view(np.int8); side *= 2; side -= 1      # 1 bid, 0 ask -> +1, -1, in place
     messages_here = slice(first_message, first_message + len(rows_in_message))
-    extras = (level_blocks.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
+    extras = (level_blocks.read_extra(buf, _secs=secs, nanoseconds='exch_rem') or {}) if need & {'ts_exch', 'msg'} else {}
     if 'ts_recv' in need: out['ts_recv'] = recv_ns.astype(dtypes['ts_recv'], copy=False)
     if 'ts_exch' in need:
         if meta['exch_rem'] or exch_us_per_row is None:
-            exch_ns = exch_us.astype(np.int64) * 1000
-            if meta['exch_rem']: exch_ns += np.diff(extras['exch_rem'], prepend=0)[messages_here]
+            exch_ns = exch_us.astype(np.int64, copy=False); exch_ns *= 1000
+            if meta['exch_rem']: exch_ns += extras['exch_rem'][messages_here]
             exch_ns = per_row(exch_ns)
         else: exch_ns = exch_us_per_row; exch_ns *= 1000
         out['ts_exch'] = exch_ns.astype(dtypes['ts_exch'], copy=False)
