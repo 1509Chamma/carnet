@@ -218,11 +218,20 @@ def _levels_threads(rows):
     """threads for decoding a levels file of `rows` rows: the allowed number from `_threads()` once the file is big enough to pay for them, else 1"""
     return _threads() if rows >= LEVELS_THREADS_MIN_ROWS else 1
 
-def _read_levels(buf, meta, want=None, secs=None, win=None):
+def _message_numbers(buf, secs):
+    """Read the columns that a levels file keeps beside its blocks, by name.
+
+    They have one number for each message of the file: 'exch_rem' is the nanoseconds of
+    its exchange time and 'msg_id' its message number. A file has only those it needs.
+    """
+    return level_blocks.read_extra(buf, _secs=secs, nanoseconds='exch_rem') or {}
+
+def _read_levels(buf, meta, want=None, secs=None, win=None, message_numbers=None):
     """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible.
     win=(start, end, m0): only the blocks starting in [start, end), whose first message is message m0 of the file (write's read-back
     check); out['_msgs'] then says how many messages they hold. The blocks are decoded side by side on up to `_threads()` threads for a file of
-    `LEVELS_THREADS_MIN_ROWS` rows or more; the columns are the same for any number of them."""
+    `LEVELS_THREADS_MIN_ROWS` rows or more; the columns are the same for any number of them.
+    message_numbers: what `_message_numbers` returns. A caller that goes block by block reads it once and passes it in."""
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
     if secs is None: secs = level_blocks.sections(buf)
     dtypes = meta['dtypes']; out = {}
@@ -247,18 +256,19 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
         recv_ns = decoded['recv_ns']; exch_us = decoded['msg_exch_us']; exch_us_per_row = decoded['exch_us']
         if 'side' in need: side = decoded['side'].view(np.int8); side *= 2; side -= 1      # 1 bid, 0 ask -> +1, -1, in place
     messages_here = slice(first_message, first_message + len(rows_in_message))
-    if need & {'ts_exch', 'msg'}:
-        extras = level_blocks.read_extra(buf, _secs=secs, nanoseconds='exch_rem') or {}
+    if message_numbers is None and need & {'ts_exch', 'msg'}:
+        message_numbers = _message_numbers(buf, secs)
     if 'ts_recv' in need: out['ts_recv'] = recv_ns.astype(dtypes['ts_recv'], copy=False)
     if 'ts_exch' in need:
         if meta['exch_rem'] or exch_us_per_row is None:
             exch_ns = exch_us.astype(np.int64, copy=False); exch_ns *= 1000
-            if meta['exch_rem']: exch_ns += extras['exch_rem'][messages_here]
+            if meta['exch_rem']: exch_ns += message_numbers['exch_rem'][messages_here]
             exch_ns = per_row(exch_ns)
         else: exch_ns = exch_us_per_row; exch_ns *= 1000
         out['ts_exch'] = exch_ns.astype(dtypes['ts_exch'], copy=False)
     if 'msg' in need:
-        ids = extras['msg_id'][messages_here] if meta['msg_ids'] else meta['first_msg'] + np.arange(messages_here.start, messages_here.stop)
+        if meta['msg_ids']: ids = message_numbers['msg_id'][messages_here]
+        else: ids = meta['first_msg'] + np.arange(messages_here.start, messages_here.stop)
         out['msg'] = per_row(ids).astype(dtypes['msg'], copy=False)
     if 'side' in need: out['side'] = side.astype(dtypes['side'], copy=False)
     for name in ('price', 'size'):      # stored as whole numbers of a unit, such as 25 cents
@@ -550,8 +560,9 @@ def _check_back(out, c, names, layout, checkpoints=None):
         return
     secs = level_blocks.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in level_blocks._index(out, True)[0]]
     core = [k for k in names if k in LEVELS]; r0 = m0 = 0
-    for i, t in enumerate(starts):
-        b = _read_levels(out, meta, None, secs, (t, starts[i + 1] if i + 1 < len(starts) else None, m0)); m0 += b.pop('_msgs')
+    message_numbers = _message_numbers(out, secs)
+    for start, end in zip(starts, starts[1:] + [None]):
+        b = _read_levels(out, meta, None, secs, (start, end, m0), message_numbers); m0 += b.pop('_msgs')
         r = len(b['price'])
         for k in core: same(k, np.asarray(c[k])[r0:r0 + r], b[k])
         r0 += r; del b
