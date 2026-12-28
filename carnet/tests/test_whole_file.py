@@ -76,3 +76,19 @@ def test_a_file_system_that_cannot_sync_folders(tmp_path, monkeypatch):
     monkeypatch.setattr(os, 'fsync', no_folders)
     write_whole_file(tmp_path / 'a.carnet', b'new')
     assert (tmp_path / 'a.carnet').read_bytes() == b'new'
+
+
+def test_a_name_that_cannot_be_given(tmp_path):
+    """A folder of that name is in the way, which every system refuses with an error."""
+    (tmp_path / 'a.carnet').mkdir()
+    with pytest.raises(OSError):
+        write_whole_file(tmp_path / 'a.carnet', b'new')
+    assert (tmp_path / 'a.carnet').is_dir()
+
+
+def test_an_older_file_is_replaced(tmp_path):
+    path = tmp_path / 'a.carnet'
+    path.write_bytes(b'old')
+    write_whole_file(path, b'new')
+    assert path.read_bytes() == b'new'
+    assert os.listdir(tmp_path) == ['a.carnet']
