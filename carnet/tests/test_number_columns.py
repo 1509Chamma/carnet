@@ -25,7 +25,9 @@ def groups_by_the_rule(differences):
     """The bytes that docs/SPEC.md section 9 asks for, written to be read."""
     raw = bytearray()
     for difference in differences:
-        coded = 2 * difference if difference >= 0 else -2 * difference - 1
+        coded = 2 * difference
+        if difference < 0:
+            coded = -coded - 1
         while coded >= 128:
             raw.append(128 + coded % 128)
             coded //= 128

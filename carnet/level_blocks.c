@@ -590,25 +590,33 @@ LP_EXPORT u64 carnet_xxh(const u8*p,i64 len){ const u8*e=p+len; u64 h;
 #define NUMBER_BITS 64
 #define NANOSECOND_LIMIT 1000 /* the nanoseconds of a time below a microsecond are smaller than this */
 
+// Reads the groups of one number, the first of them at from[at], into *coded.
+// Returns the place behind them, or -1 if the bytes end too early or the number has more than 64 bits.
+static inline i64 read_groups(const u8 *from, i64 length, i64 at, u64 *coded) {
+  *coded = 0;
+  for (int shift = 0; shift < NUMBER_BITS; shift += GROUP_BITS) {
+    if (at == length) return -1;
+    const u8 byte = from[at++];
+    *coded |= (u64)(byte & GROUP_VALUE) << shift;
+    if (byte < ANOTHER_GROUP) return at;
+  }
+  return -1;
+}
+
 // Reads count numbers from the length bytes at from and adds up their differences.
 // Returns 0, or -1 if the bytes are not exactly count numbers of at most 64 bits.
 LP_EXPORT i64 carnet_read_totals(const u8 *from, i64 length, i64 *to, i64 count) {
   i64 at = 0;
   u64 total = 0;
   for (i64 i = 0; i < count; i++) {
-    u64 coded = 0;
-    int shift = 0;
-    u8 byte;
-    do {
-      if (at == length || shift >= NUMBER_BITS) return -1;
-      byte = from[at++];
-      coded |= (u64)(byte & GROUP_VALUE) << shift;
-      shift += GROUP_BITS;
-    } while (byte & ANOTHER_GROUP);
+    u64 coded;
+    at = read_groups(from, length, at, &coded);
+    if (at < 0) return -1;
     total += (coded >> 1) ^ (0 - (coded & 1)); /* undoes the zigzag coding */
     to[i] = (i64)total;
   }
-  return at == length ? 0 : -1;
+  if (at != length) return -1;
+  return 0;
 }
 
 // Reads count numbers from the length bytes at from, without adding up the differences. This is for a column that holds
@@ -616,18 +624,16 @@ LP_EXPORT i64 carnet_read_totals(const u8 *from, i64 length, i64 *to, i64 count)
 // Returns 0, or -1 if the bytes are not exactly count such numbers.
 LP_EXPORT i64 carnet_read_nanoseconds(const u8 *from, i64 length, uint16_t *to, i64 count) {
   i64 at = 0;
-  int wrong = 0; /* whether one of them was not 0 to 999 */
   for (i64 i = 0; i < count; i++) {
-    if (at == length) return -1;
-    u32 coded = from[at++];
-    if (coded & ANOTHER_GROUP) {
-      if (at == length) return -1;
-      coded = (coded & GROUP_VALUE) | (u32)from[at++] << GROUP_BITS; /* too large if a third group follows */
-    }
-    wrong |= coded >= 2 * NANOSECOND_LIMIT || (coded & 1); /* a negative number is odd */
+    u64 coded;
+    at = read_groups(from, length, at, &coded);
+    if (at < 0) return -1;
+    if (coded & 1) return -1; /* odd: below zero */
+    if (coded >= 2 * NANOSECOND_LIMIT) return -1;
     to[i] = (uint16_t)(coded >> 1);
   }
-  return wrong || at != length ? -1 : 0;
+  if (at != length) return -1;
+  return 0;
 }
 
 // ---------------------------------------------------------------- the order in which the feed listed the rows of a group (a side of a message, or a whole message)

@@ -247,7 +247,8 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
         recv_ns = decoded['recv_ns']; exch_us = decoded['msg_exch_us']; exch_us_per_row = decoded['exch_us']
         if 'side' in need: side = decoded['side'].view(np.int8); side *= 2; side -= 1      # 1 bid, 0 ask -> +1, -1, in place
     messages_here = slice(first_message, first_message + len(rows_in_message))
-    extras = (level_blocks.read_extra(buf, _secs=secs, nanoseconds='exch_rem') or {}) if need & {'ts_exch', 'msg'} else {}
+    if need & {'ts_exch', 'msg'}:
+        extras = level_blocks.read_extra(buf, _secs=secs, nanoseconds='exch_rem') or {}
     if 'ts_recv' in need: out['ts_recv'] = recv_ns.astype(dtypes['ts_recv'], copy=False)
     if 'ts_exch' in need:
         if meta['exch_rem'] or exch_us_per_row is None:
