@@ -28,7 +28,7 @@ def _lib():
     if lib is None: raise ImportError('the C part of carnet is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o liblevel_blocks.so level_blocks.c next to level_blocks.py')
     return lib
 L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.carnet_block.restype=ct.c_int64;L.carnet_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.carnet_scan.restype=ct.c_int64;L.carnet_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_scan_changes.restype=ct.c_int64;L.carnet_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_msgs.restype=ct.c_int64;L.carnet_msgs.argtypes=[ct.c_void_p];L.carnet_rows.restype=ct.c_int64;L.carnet_rows.argtypes=[ct.c_void_p];L.carnet_xxh.restype=ct.c_uint64;L.carnet_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
-L.carnet_read_totals.restype=ct.c_int64;L.carnet_read_nanoseconds.restype=ct.c_int64
+L.carnet_write_totals.restype=ct.c_int64;L.carnet_read_totals.restype=ct.c_int64;L.carnet_read_nanoseconds.restype=ct.c_int64
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
@@ -308,20 +308,30 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
 HB_COLS=('recv_ns','time_us','sequence','last_trade_id')
 def _xxh(b): return L.carnet_xxh(bytes(b),l_(len(b)))
 def _section(tag,payload): body=tag+struct.pack('<Q',len(payload))+payload;return body+struct.pack('<Q',_xxh(body))
-def _pack_cols(d,names):
-    """Whole-number columns of equal length: each as zigzag differences in 7-bit groups (low group first, top bit = more follow), then Huffman."""
-    n=len(d[names[0]]);out=[struct.pack('<I',n)]
-    for k in names:
-        v=np.asarray(d[k],np.int64)
-        if len(v)!=n: raise ValueError('columns differ in length')
-        dv=np.diff(v,prepend=0);z=((dv<<1)^(dv>>63)).astype(np.uint64);bs=bytearray()
-        for x in z.tolist():
-            while x>=128: bs.append((x&127)|128);x>>=7
-            bs.append(x)
-        raw=bytes(bs);src=np.frombuffer(raw,np.uint8);dst=np.zeros(len(raw)*2+700,np.uint8);c=L.huf_enc(p_(src),l_(len(raw)),p_(dst)) if len(raw) else 0
-        f,y=(3,bytes(dst[:1])) if c==-1 else (2,dst[:c].tobytes()) if 0<c<len(raw) else (0,raw)
-        out.append(struct.pack('<BII',f,len(y),len(raw))+y)
-    return b''.join(out)
+
+
+def _number_bytes(numbers):
+    """Turn the numbers of a column into bytes that hold the difference from one to the next."""
+    numbers = np.ascontiguousarray(numbers, np.int64)
+    raw = np.empty(MOST_GROUPS * len(numbers), np.uint8)
+    length = L.carnet_write_totals(p_(numbers), l_(len(numbers)), p_(raw), l_(len(raw)))
+    assert length >= 0, 'MOST_GROUPS bytes for each number are enough'
+    return raw[:length].tobytes()
+
+
+def _pack_cols(columns, names):
+    """Pack whole-number columns of one length as docs/SPEC.md section 9 lays them out."""
+    count = len(columns[names[0]])
+    packed = [struct.pack('<I', count)]
+    for name in names:
+        if len(columns[name]) != count:
+            raise ValueError('columns differ in length')
+        raw = _number_bytes(columns[name])
+        coding, stored = _compress_stream(raw)
+        packed += [COLUMN_HEAD.pack(coding, len(stored), len(raw)), stored]
+    return b''.join(packed)
+
+
 def _read_numbers(c_reader, raw, count, dtype):
     """The ``count`` numbers of a column from its bytes, read by one of the two functions in level_blocks.c."""
     if count > len(raw): raise ValueError('damaged section')  # each takes a byte or more: checked before asking for memory
