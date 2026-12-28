@@ -17,9 +17,10 @@ other    any table of integer, boolean or float columns, each column stored by i
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.
 """
-import inspect, json, struct, os
+import inspect, json, struct
 import numpy as np
 from . import level_blocks, snapshots
+from ._whole_file import write_whole_file
 from .columns import enc, dec
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
@@ -527,9 +528,7 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     else: out = _container(secs + [ms])
     _check_back(out, c, names, meta['layout'], dict(extra).get(b'ORSK'))
     if path is not None:
-        tmp = str(path) + '.part'
-        with open(tmp, 'wb') as f: f.write(out)
-        os.replace(tmp, path)
+        write_whole_file(path, out)
     return out
 
 def _check_back(out, c, names, layout, checkpoints=None):

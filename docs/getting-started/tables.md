@@ -38,7 +38,9 @@ memory, for example to put it in object storage yourself.
 
 Before it returns, `write` reads the new file back and compares every column with what you gave it. If anything differed it
 would raise an error and write nothing, so a file that exists is a file that reads back exactly. The file is first written
-under a temporary name and then renamed, so a crash never leaves half a file under the real name.
+under a temporary name, put on the disk and then renamed. So neither a crash nor a power cut leaves an empty or a shortened file
+under the real name, and once `write` has returned you can delete what the table was made from. While `write` runs, an older file
+of that name can still be read. The price is that the disk needs room for both files for a moment, and a short wait for the disk.
 
 ## Read it back
 

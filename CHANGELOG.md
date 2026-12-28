@@ -57,6 +57,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
+- `carnet.write(table, path)`, `carnet pack`, `unpack` and `convert` put a file on the disk before it gets its name, and the name before they
+  return. After a power cut within seconds of a write, a new file could be empty although `write` had returned.
 - `scan_polars`: a query that limits the rows of the file itself, such as `.head(5)`, now returns that many rows. It returned whole batches
   (every row of a table of up to a million rows) with no error. Queries without a row limit were right.
 - `scan_polars` works with Polars 1.25 and newer. It passed `register_io_source` two arguments that only Polars 2 knows, and raised
