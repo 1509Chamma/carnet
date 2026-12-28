@@ -200,6 +200,8 @@ XTR1 (extra per-message columns of the levels layout) and the file description.
 The file description is a JSON object with "schema": "frame1", "layout", "rows", "order" (column names in the order written),
 "dtypes" of the codec's columns, "extra" (for each column in COLS: decimals, kind, dtype) and layout settings
 (levels and snapshots: price_decimals, size_decimals, price_unit, size_unit, first_msg, exch_rem, msg_ids; itch: version, coder).
+If exch_rem is true, XTR1 has a column exch_rem: the running total, message by message, of the exchange time's nanoseconds below a
+microsecond (0 to 999). So the differences that are stored are these nanoseconds. If msg_ids is true, its column msg_id holds msg.
 "layout" is "levels", "snapshots" (from 0.29.0), "itch" or "columns". A "note" says why a table was stored in
 another layout than the one asked for. Readers before the snapshots layout refuse its files with an error (they find none of
 its columns); later readers refuse any layout name they do not know.

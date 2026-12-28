@@ -20,12 +20,15 @@ BLOCK_FLAGS_AT=4+6*8+4      # offset of the u32 flags in a block header: "OBB6",
 REFS_USED_FLAG=1<<16        # block flag: some prices refer to one seen shortly before
 SNAPSHOT_CHANGES=1<<17      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
 STORED,HUFFMAN,ONE_VALUE=0,2,3      # how a stream of a block is stored: as it is, Huffman coded, or as the one byte it repeats
+COLUMN_HEAD=struct.Struct('<BII')      # before a whole-number column: how it is stored, its bytes, its bytes before Huffman coding (docs/SPEC.md section 9)
+MOST_GROUPS=10              # bytes of the longest number in such a column: 64 bits in groups of 7
 def _lib():
     from . import _cpu      # on x86-64 the baseline or the x86-64-v3 copy, whichever this processor runs (see _cpu.py)
     lib=_cpu.load(os.path.dirname(os.path.abspath(__file__)),'_liblevel_blocks')
     if lib is None: raise ImportError('the C part of carnet is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o liblevel_blocks.so level_blocks.c next to level_blocks.py')
     return lib
 L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.carnet_block.restype=ct.c_int64;L.carnet_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.carnet_scan.restype=ct.c_int64;L.carnet_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_scan_changes.restype=ct.c_int64;L.carnet_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_msgs.restype=ct.c_int64;L.carnet_msgs.argtypes=[ct.c_void_p];L.carnet_rows.restype=ct.c_int64;L.carnet_rows.argtypes=[ct.c_void_p];L.carnet_xxh.restype=ct.c_uint64;L.carnet_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
+L.carnet_read_totals.restype=ct.c_int64;L.carnet_read_nanoseconds.restype=ct.c_int64
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
@@ -60,6 +63,16 @@ def _compress_stream(raw):
     n = L.huf_enc(p_(np.frombuffer(raw, np.uint8)), l_(len(raw)), p_(out))
     if n == -1: return ONE_VALUE, bytes(out[:1])
     return (HUFFMAN, out[:n].tobytes()) if 0 < n < len(raw) else (STORED, raw)
+
+
+def _expand_stream(coding, stored, raw_length):
+    """The bytes that `_compress_stream` was given, as an array."""
+    if coding == STORED: return np.frombuffer(stored, np.uint8)
+    if coding == ONE_VALUE and len(stored): return np.full(raw_length, stored[0], np.uint8)
+    if coding != HUFFMAN: raise ValueError('damaged section')
+    raw = np.empty(raw_length, np.uint8)
+    if L.huf_dec_n(p_(np.frombuffer(stored, np.uint8)), l_(len(stored)), p_(raw), l_(raw_length)) < 0: raise ValueError('damaged section')
+    return raw
 
 
 def encode_block(recv_ns, exch_us, n_bids, n_asks, price, size, level=19, digits=None, refs=False, slot=False, step=None):
@@ -309,27 +322,31 @@ def _pack_cols(d,names):
         f,y=(3,bytes(dst[:1])) if c==-1 else (2,dst[:c].tobytes()) if 0<c<len(raw) else (0,raw)
         out.append(struct.pack('<BII',f,len(y),len(raw))+y)
     return b''.join(out)
-def _unpack_cols(b,names):
-    n=struct.unpack_from('<I',b,0)[0];o=4;out={}
-    for k in names:
-        f,st,rw=struct.unpack_from('<BII',b,o);o+=9;y=b[o:o+st];o+=st
-        if len(y)!=st or rw>16*n+16: raise ValueError('damaged section')
-        if f==0: raw=y
-        elif f==3: raw=y[:1]*rw
-        elif f==2:
-            dst=np.zeros(rw+64,np.uint8);src=np.frombuffer(y+bytes(64),np.uint8)
-            if L.huf_dec_n(p_(src),l_(len(y)),p_(dst),l_(rw))<0: raise ValueError('damaged section')
-            raw=dst[:rw].tobytes()
-        else: raise ValueError('damaged section')
-        a=np.frombuffer(raw,np.uint8);last=np.flatnonzero(a<128)
-        if len(last)!=n or (n and last[-1]!=len(a)-1): raise ValueError('damaged section')
-        start=np.r_[0,last[:-1]+1];z=np.zeros(n,np.uint64)
-        for sft in range(10):
-            idx=start+sft;ok=idx<=last
-            if not ok.any(): break
-            z[ok]|=(a[idx[ok]]&127).astype(np.uint64)<<np.uint64(7*sft)
-        dv=(z>>np.uint64(1)).astype(np.int64)^-(z&np.uint64(1)).astype(np.int64);out[k]=np.cumsum(dv)
-    return out
+def _read_numbers(c_reader, raw, count, dtype):
+    """The ``count`` numbers of a column from its bytes, read by one of the two functions in level_blocks.c."""
+    if count > len(raw): raise ValueError('damaged section')  # each takes a byte or more: checked before asking for memory
+    numbers = np.empty(count, dtype)
+    if c_reader(p_(raw), l_(len(raw)), p_(numbers), l_(count)) < 0: raise ValueError('damaged section')
+    return numbers
+
+
+def _unpack_cols(section, names, nanoseconds=None):
+    """The columns that `_pack_cols` packed, by name. `read_extra` says what ``nanoseconds`` is."""
+    count = struct.unpack_from('<I', section, 0)[0]
+    at = 4
+    columns = {}
+    for name in names:
+        coding, stored_length, raw_length = COLUMN_HEAD.unpack_from(section, at)
+        at += COLUMN_HEAD.size
+        stored = section[at:at + stored_length]
+        at += stored_length
+        if len(stored) != stored_length or raw_length > MOST_GROUPS * count: raise ValueError('damaged section')
+        raw = _expand_stream(coding, stored, raw_length)
+        if name == nanoseconds: columns[name] = _read_numbers(L.carnet_read_nanoseconds, raw, count, np.uint16)
+        else: columns[name] = _read_numbers(L.carnet_read_totals, raw, count, np.int64)
+    return columns
+
+
 def _index(buf,verify=True):
     if len(buf)<8 or buf[:4]!=FILE_MARKER: raise ValueError('not a carnet file')
     k=struct.unpack_from('<I',buf,4)[0];hl=8+32*k
@@ -371,15 +388,16 @@ def extra_section(cols):
     Each column is stored as differences, so a column that counts up by one costs nothing; pass np.cumsum(x) for a column x that is small noise."""
     names=list(cols);head=struct.pack('<H',len(names))+b''.join(struct.pack('<B',len(k.encode()))+k.encode() for k in names)
     return _section(b'XTR1',head+b''.join(_pack_cols({k:cols[k]},(k,)) for k in names))
-def read_extra(buf,verify=True,_secs=None):
-    """The columns of extra_section() as a dict (None if the file has none)."""
+def read_extra(buf,verify=True,_secs=None,nanoseconds=None):
+    """The columns of extra_section() as a dict (None if the file has none).
+    nanoseconds names a column that holds np.cumsum(x) of numbers x from 0 to 999: it comes as x, which is quicker to read."""
     s=(_secs if _secs is not None else sections(buf,verify)).get(b'XTR1')
     if s is None: return None
     k=struct.unpack_from('<H',s,0)[0];o=2;names=[]
     for _ in range(k): ln=s[o];names.append(s[o+1:o+1+ln].decode());o+=1+ln
     out={}
     for nm in names:
-        f,st,rw=struct.unpack_from('<BII',s,o+4);out.update(_unpack_cols(s[o:o+13+st],(nm,)));o+=13+st
+        f,st,rw=COLUMN_HEAD.unpack_from(s,o+4);out.update(_unpack_cols(memoryview(s)[o:o+13+st],(nm,),nanoseconds));o+=13+st
     return out
 def lines_section(positions,lines):
     """A section holding lines of text kept as they are (LIN1): their line numbers in the recording, and the lines in one Zstandard frame."""
