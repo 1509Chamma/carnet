@@ -58,6 +58,22 @@ Columns come back in the order they were written.
 `read`, `read_pandas` and `read_polars` take either a path or the bytes of a file, and a `columns=` list to decode only some
 columns (see [reading parts of a file](../user-guide/partial-reads.md)).
 
+## Look at a file
+
+A Carnet file is binary, so a text editor or a file viewer shows nothing useful. To see what is in one without writing a
+program, print its first rows from the command line:
+
+```
+$ carnet show book.carnet --rows 3
+            ts_recv              ts_exch  msg  side   price  size  venue_seq
+1700000000000000000  1699999999998000000    0     1  100.25   1.5         17
+1700000000000000000  1699999999998000000    0     1   100.2   3.0         17
+1700000000000000000  1699999999998000000    0    -1   100.3   2.0         17
+... 2 more
+```
+
+`carnet info book.carnet` says how the file is built: its columns, its times and what takes how many bytes.
+
 ## Polars
 
 Polars DataFrames are written the same way:
