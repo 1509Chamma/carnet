@@ -14,6 +14,7 @@ file, so the feed's checksums need not be stored. Nothing is ever overwritten or
 import sys, os, time
 import zstandard as zs
 from . import fileinfo, level_blocks, lob
+from ._whole_file import write_whole_file
 
 # What packed recordings end in: the first is what `pack` writes, the others are from before the project was called Carnet
 PACKED_ENDINGS = ('.carnet', '.lobpack', '.obf6')
@@ -43,10 +44,6 @@ def _stem(name):
     for s in _NAME:
         if name.endswith(s): return name[:-len(s)]
     return None
-
-def _write_new(path, data):
-    with open(path + '.part', 'xb') as fh: fh.write(data)
-    os.replace(path + '.part', path)
 
 def _utc(ns): return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(ns / 1e9)) + ' UTC'
 
@@ -96,7 +93,7 @@ def pack_dir(src, dst):
                     pb, pt = last[(venue, sym)]
                     if 0 <= first - pt <= 60 * 10**9: prev = pb
                 buf = lob.pack(text, venue=cls.name, after=prev)
-                _write_new(out, buf)
+                write_whole_file(out, buf, take_over=False)
                 if cls.model == 'orders' and sym is not None and lastt is not None: last[(venue, sym)] = (buf, lastt)
                 tot_in += os.path.getsize(path); tot_out += len(buf); done += 1
                 print(f'  {os.path.relpath(path, src)} -> {len(buf)} bytes ({100*len(buf)/os.path.getsize(path):.0f}% of the file){" after the hour before" if prev is not None else ""}{note}', flush=True)
@@ -119,7 +116,7 @@ def unpack_dir(src, dst, compress=True):
                 file = open(os.path.join(root, f), 'rb').read()
                 if _holds_a_table(file): print('  a table, not a recording, skipped:', os.path.join(root, f)); continue
                 text = lob.unpack(file)
-                _write_new(out, zs.ZstdCompressor(level=19).compress(text) if compress else text); n += 1
+                write_whole_file(out, zs.ZstdCompressor(level=19).compress(text) if compress else text, take_over=False); n += 1
             except Exception as e: failed.append((f, str(e))); print('  FAILED', f, e)
     print(f'unpacked {n} files; {len(failed)} failed'); return n, failed
 
@@ -176,11 +173,11 @@ def main(a):
         except ValueError as e: raise SystemExit(f'{path}: {e}')
         out = out or path.removesuffix('.zst').removesuffix('.jsonl') + PACKED_ENDINGS[0]
         if os.path.exists(out): raise SystemExit(out + ' exists already; nothing written')
-        _write_new(out, buf)
+        write_whole_file(out, buf, take_over=False)
         print(f'{out}: {len(buf)} bytes, {100*len(buf)/os.path.getsize(path):.0f}% of {path}; checked: unpacking gives the same {len(text)} bytes of text'); return
     text = lob.unpack(open(path, 'rb').read()); out = out or path.removesuffix(_packed_ending(path) or '') + '.jsonl'
     if os.path.exists(out): raise SystemExit(out + ' exists already; nothing written')
-    _write_new(out, zs.ZstdCompressor(level=19).compress(text) if out.endswith('.zst') else text); print(f'{out}: {len(text)} bytes of text')
+    write_whole_file(out, zs.ZstdCompressor(level=19).compress(text) if out.endswith('.zst') else text, take_over=False); print(f'{out}: {len(text)} bytes of text')
 
 def cli(): main(sys.argv[1:])
 if __name__ == '__main__': cli()
