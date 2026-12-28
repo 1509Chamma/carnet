@@ -20,3 +20,9 @@ layouts these functions choose between.
 `carnet info FILE` prints this description; from Python it works on the file's bytes, for tables and recordings alike.
 
 ::: carnet.fileinfo.describe
+
+## Looking at a file
+
+`carnet show FILE` prints these lines.
+
+::: carnet.show.first_lines
