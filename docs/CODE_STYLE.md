@@ -68,7 +68,9 @@ meet the parts before the functions that use them.
 
 - It does one thing. A public function reads as a short list of named steps.
 - One statement a line, at most 88 characters.
-- Unusual cases return or raise first, so that the main path is not nested.
+- Unusual cases return or raise first, so that the main path is not nested. A reader has to keep every open condition in mind. Where a
+  loop still needs a loop or several conditions inside it, the inner part becomes a function with a name of its own.
+- Write `if` and `else` as statements, not as one expression (`a if x else b` in Python, `x ? a : b` in C). It is read once, not twice.
 - No code that is commented out. Git remembers it.
 - Values that travel together become one object (a `NamedTuple` or a dataclass), not five parameters.
 - Threads share data through a lock or a run-once, never through `volatile`.
