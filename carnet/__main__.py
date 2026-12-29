@@ -109,7 +109,9 @@ def unpack_dir(src, dst, compress=True):
             if os.path.exists(out): print('  exists, left as it is:', out); continue
             try:
                 file = open(os.path.join(root, f), 'rb').read()
-                if fileinfo.holds_a_table(file): print('  a table, not a recording, skipped:', os.path.join(root, f)); continue
+                if fileinfo.holds_a_table(file):
+                    print('  a table, not a recording, skipped:', os.path.join(root, f))
+                    continue
                 text = lob.unpack(file)
                 write_whole_file(out, zs.ZstdCompressor(level=19).compress(text) if compress else text, take_over=False); n += 1
             except Exception as e: failed.append((f, str(e))); print('  FAILED', f, e)
@@ -156,7 +158,9 @@ def main(a):
     if len(a) >= 3 and a[0] == 'pack-dir': pack_dir(a[1], a[2]); return
     if len(a) >= 3 and a[0] == 'unpack-dir': unpack_dir(a[1], a[2], compress='--plain' not in a); return
     if len(a) >= 3 and a[0] == 'convert': convert(a); return
-    if a[:1] == ['show']: show.main(a[1:]); return
+    if a[:1] == ['show']:
+        show.main(a[1:])
+        return
     if a == ['info']: build_info(); return
     if len(a) < 2 or a[0] not in ('pack', 'unpack', 'info'): raise SystemExit(__doc__)
     cmd, path = a[0], a[1]
