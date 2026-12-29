@@ -1,0 +1,61 @@
+# Builds the package and runs its tests on one kind of machine, once for each Python version. ci.yml calls it.
+#
+# ubuntu-latest is x86-64 (GCC), ubuntu-24.04-arm is ARM (GCC), macos-latest is Apple silicon (Clang, ARM) and windows-latest is
+# x86-64 (MSVC). On x86-64 the build has a baseline and an x86-64-v3 copy (see setup.py). The tests run the one that the machine's
+# processor picks and compare it with the baseline copy, byte for byte.
+name: Tests
+on:
+  workflow_call:
+    inputs:
+      runner:
+        required: true
+        type: string
+      pythons:
+        description: the Python versions, as a JSON list
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.pythons) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and install (default, portable flags)
+        # uv installs the same packages as pip in less time. Keeping them from run to run saved nothing: fetching what was kept
+        # took as long as the download
+        run: |
+          python -m pip install uv
+          uv pip install --system ".[test]"
+      - name: Tests, spread over the cores of the machine
+        # run outside the checkout, so the installed package (with its compiled part) is tested, not the source folder
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m carnet info
+          python -m pytest -q -n auto --pyargs carnet.tests
+      - name: The baseline copies have no AVX instruction (Linux)
+        # a -march in the flags Python was built with once made the baseline copy an AVX2 one on these runners; setup.py now
+        # names -march=x86-64, and this keeps it that way (the x86-64-v3 copies are the _x86v3 files)
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          libs=$(python -c "import glob, os, carnet; d = os.path.dirname(carnet.__file__); print(' '.join(glob.glob(d + '/_liblevel_blocks.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
+          test -n "$libs"
+          for f in $libs; do
+            if objdump -d "$f" | grep -q ymm; then echo "$f has AVX code in the baseline build"; exit 1; fi
+          done

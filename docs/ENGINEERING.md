@@ -72,8 +72,10 @@ Every change to the package comes in as a pull request, and every pull request:
 
 - does one thing, with a title in the commit format above (it becomes the squash-merge commit);
 - fills in the template: what changed, why, evidence, and what changed on disk;
-- passes CI (tests on Linux, the fuzzer under AddressSanitizer, the Lean proofs);
+- passes **all checks passed** (tests on Linux, macOS and Windows, the fuzzer under AddressSanitizer, lint) and the documentation build;
 - for `perf` changes, links a paired benchmark run showing the gain is larger than the noise;
+- says why, if the performance check finds that something got much worse: a line `Performance: ` with the reason in the text of the pull
+  request lets it pass, however large the loss is. Being right comes before being quick;
 - is reviewed before it is merged. Merges are squash merges, so `main` reads as one commit per change.
 
 ## Versions and the changelog
