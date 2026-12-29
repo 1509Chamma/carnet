@@ -72,9 +72,8 @@ it, and its layout may still change.
 
 Any table whose columns are integers, booleans or floats. Each column is stored by itself, as the smaller of its values and its
 differences, with a whole-number coder; floats that are exact decimals are stored as integers and others by their 64-bit
-patterns, so `NaN` and infinities come back. One known limitation: in a float column whose values are all exact decimals,
-`-0.0` comes back as `0.0` (the two compare equal, so the read-back check does not catch it). If the sign of zero matters to
-you, store it as well, for example `np.signbit(x)` in a boolean column. This layout knows nothing about order books, so expect sizes roughly in line with other column formats.
+patterns, so `NaN`, infinities and the sign of `-0.0` come back. This layout knows nothing about order books, so
+expect sizes roughly in line with other column formats.
 
 Text columns are not supported yet in any layout. Map them to numbers (for example a symbol to an integer code) before writing.
 

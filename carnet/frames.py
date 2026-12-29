@@ -17,7 +17,7 @@ other    any table of integer, boolean or float columns, each column stored by i
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.
 """
-import inspect, json, struct
+import inspect, json, struct, warnings
 import numpy as np
 from . import level_blocks, snapshots
 from ._whole_file import write_whole_file
@@ -98,34 +98,95 @@ def meta(src):
     if m is None: raise ValueError('not a DataFrame file (written by carnet.write): no description section')
     return m
 
+# The letters that NumPy gives to kinds of numbers (`dtype.kind`)
+FLOAT_KIND = 'f'
+INTEGER_KINDS = 'iu'            # with a sign and without
+
+# How the whole numbers of a stored column become its values again. These names are in
+# the files, so they never change.
+AS_BOOLEANS = 'bool'            # 0 is False, 1 is True
+AS_INTEGERS = 'int'             # they are the values
+AS_LARGE_INTEGERS = 'u64bits'   # some are 2**63 or more, so all 64 bits are the number
+AS_DECIMALS = 'dec'             # 1050 with two decimals is 10.5
+AS_FLOAT_BITS = 'f64bits'       # the 64 bits of each float, if they are not decimals
+
+MOST_DECIMALS = 12
+DECIMALS_END = 1e15             # larger floats are not tried as decimals
+FLOATS_SKIP_INTEGERS = 2**53    # up to here a float can hold every whole number
+
+
 def _has_minus_zero(x):
-    """Whether a zero with a minus sign is among the numbers. Whole numbers have no such zero."""
+    """Whether a zero with a minus sign is among the floats. Integers have none."""
     return bool(np.signbit(x[x == 0]).any())
 
+
+def _may_be_decimals(x):
+    """Whether to try to write floats as decimals.
+
+    Infinities, NaN and minus zero are not decimals. Huge numbers are not worth it."""
+    if not np.isfinite(x).all():
+        return False
+    if _has_minus_zero(x):
+        return False
+    return bool((np.abs(x) < DECIMALS_END).all())
+
+
+def _is_exact(scaled, decimals, x):
+    """Whether the whole numbers `scaled` give `x` again with the decimal point back."""
+    if np.abs(scaled).max(initial=0) >= FLOATS_SKIP_INTEGERS:
+        return False
+    return np.array_equal(scaled / 10.0 ** decimals, x)
+
+
+def _floats_as_ints(x):
+    """`_as_ints` for a column of 64-bit floats."""
+    bits = x.view(np.int64), 0, AS_FLOAT_BITS
+    if not _may_be_decimals(x):
+        return bits
+    for decimals in range(MOST_DECIMALS + 1):
+        scaled = np.round(x * 10.0 ** decimals)
+        if _is_exact(scaled, decimals, x):
+            return scaled.astype(np.int64), decimals, AS_DECIMALS
+    return bits
+
+
+def _integers_as_ints(v):
+    """`_as_ints` for a column of integers."""
+    if v.dtype == np.uint64 and v.max(initial=0) >= 2**63:
+        return v.view(np.int64), 0, AS_LARGE_INTEGERS
+    return v.astype(np.int64, copy=False), 0, AS_INTEGERS
+
+
 def _as_ints(v):
-    """(integers, decimals, kind) for a numeric column, exactly: floats are scaled by 10**d for the smallest d (<= 12) that
-    makes every value a whole number and gives the same float back; otherwise, and if a value is minus zero, their 64-bit
-    patterns are stored."""
+    """A numeric column as whole numbers.
+
+    Returns the numbers, how many decimals they have, and how they become values again.
+
+    Floats become decimals if some number of decimals, at most 12, gives every one of
+    them back exactly. If none does, or if a value is minus zero, the 64 bits of each
+    float are stored as they are."""
     v = np.asarray(v)
-    if v.dtype == bool: return v.astype(np.int64), 0, 'bool'
-    if v.dtype.kind in 'iu':
-        if v.dtype == np.uint64 and len(v) and v.max() >= 2**63: return v.view(np.int64), 0, 'u64bits'
-        return v.astype(np.int64, copy=False), 0, 'int'
-    if v.dtype.kind == 'f':
-        x = v.astype(np.float64)
-        if np.isfinite(x).all() and (np.abs(x) < 1e15).all() and not _has_minus_zero(x):
-            for d in range(13):
-                q = np.round(x * 10.0 ** d)
-                if np.abs(q).max(initial=0) < 2**53 and np.array_equal(q / 10.0 ** d, x): return q.astype(np.int64), d, 'dec'
-        return x.view(np.int64), 0, 'f64bits'
+    if v.dtype == bool:
+        return v.astype(np.int64), 0, AS_BOOLEANS
+    if v.dtype.kind in INTEGER_KINDS:
+        return _integers_as_ints(v)
+    if v.dtype.kind == FLOAT_KIND:
+        return _floats_as_ints(v.astype(np.float64))
     raise TypeError('column of dtype %s is not supported (only integers, booleans and floats)' % v.dtype)
 
+
 def _from_ints(q, d, kind, dtype):
-    if kind == 'bool': return q.astype(bool)
-    if kind == 'u64bits': return q.view(np.uint64)
-    if kind == 'f64bits': return q.view(np.float64).astype(dtype)
-    if kind == 'dec': return (q / 10.0 ** d).astype(dtype)
+    """The values of a column from what `_as_ints` made of it."""
+    if kind == AS_BOOLEANS:
+        return q.astype(bool)
+    if kind == AS_LARGE_INTEGERS:
+        return q.view(np.uint64)
+    if kind == AS_FLOAT_BITS:
+        return q.view(np.float64).astype(dtype)
+    if kind == AS_DECIMALS:
+        return (q / 10.0 ** d).astype(dtype)
     return q.astype(dtype, copy=False)
+
 
 def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np.uint64)
 def _uz(u): u = np.asarray(u, np.uint64); return (u >> np.uint64(1)).astype(np.int64) ^ -(u & np.uint64(1)).astype(np.int64)
@@ -178,12 +239,31 @@ def _levels_ok(c):
     if not np.isin(c['side'], (1, -1)).all(): return 'side must be 1 (bid) or -1 (ask)'
     return None
 
+MINUS_ZERO_SIZE = 'size holds a minus zero (-0.0)'
+
+
+def _why_not_a_size(size, kind):
+    """Why the price-level layout can not hold a column of sizes.
+
+    `kind` is what `_as_ints` chose for it."""
+    not_decimal = 'size must be integers or exact decimals'
+    if kind != AS_FLOAT_BITS or not _has_minus_zero(size):
+        return not_decimal
+    size_without_signs = size + 0.0      # -0.0 + 0.0 is 0.0; nothing else changes
+    if _as_ints(size_without_signs)[2] != AS_DECIMALS:
+        return not_decimal
+    return MINUS_ZERO_SIZE
+
+
 def _write_levels(c, extra, snap=False):
     # temporaries are dropped as soon as they are used: this runs on whole tables, so each one is a full column
     msg = c['msg'].astype(np.int64, copy=False); new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); del new
     cnt = np.diff(np.r_[st, len(msg)]).astype(np.int64)
     P, pd_, pk = _as_ints(c['price']); Q, qd, qk = _as_ints(c['size'])
-    if pk not in ('int', 'dec') or qk not in ('int', 'dec'): return None, 'price and size must be integers or exact decimals (minus zero is neither)'
+    if pk not in (AS_INTEGERS, AS_DECIMALS):
+        return None, 'price must be integers or exact decimals'
+    if qk not in (AS_INTEGERS, AS_DECIMALS):
+        return None, _why_not_a_size(c['size'], qk)
     if P.min() <= 0 or Q.min() < 0: return None, 'prices must be positive and sizes not negative'
     gp = int(np.gcd.reduce(P)); gq = int(np.gcd.reduce(Q[Q > 0])) if (Q > 0).any() else 1
     Pu = P // gp if gp != 1 else P; Qu = Q // gq if gq != 1 else Q
@@ -498,6 +578,12 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     TypeError
         If `df` is not a table, or a column is not numeric.
 
+    Warns
+    -----
+    UserWarning
+        If a table of price levels is stored column by column because a size is minus
+        zero (``-0.0``). Nothing is lost, but the file is larger.
+
     See Also
     --------
     read, read_pandas, read_polars : Read the file back.
@@ -527,6 +613,10 @@ def write(df, path=None, layout='auto', coder=None, index=False):
         if body is not None and note: meta['note'] = 'stored as levels: ' + note
     elif layout == 'itch': body, meta = _write_itch(c, coder, index)
     if index and layout != 'itch': raise ValueError('index=True applies to the itch layout only (levels files are always indexed by block)')
+    if why == MINUS_ZERO_SIZE:
+        warnings.warn('%s, so the table is stored column by column and the file is '
+                      'larger. If the sign means nothing to you, write the sizes as '
+                      'size + 0.0, which turns -0.0 into 0.0' % why, stacklevel=2)
     if body is None:
         if layout != 'columns' and why: meta_note = 'stored column by column: ' + why
         else: meta_note = None
@@ -548,17 +638,25 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     return out
 
 def _same_values(a, b):
-    """Whether two columns have the same type and the same values, the sign of every zero included."""
-    if a.dtype != b.dtype: return False
-    if a.dtype.kind != 'f': return np.array_equal(a, b)
-    return np.array_equal(a, b, equal_nan=True) and np.array_equal(np.signbit(a), np.signbit(b))      # 0.0 == -0.0 is true
+    """Whether two columns have the same type, values and signs of zeros."""
+    if a.dtype != b.dtype:
+        return False
+    if a.dtype.kind != FLOAT_KIND:
+        return np.array_equal(a, b)
+    # 0.0 == -0.0 is true, so the signs are compared by themselves
+    if not np.array_equal(np.signbit(a), np.signbit(b)):
+        return False
+    return np.array_equal(a, b, equal_nan=True)
+
 
 def _check_back(out, c, names, layout, checkpoints=None):
     """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
     through the same code as read(), so the check never holds a whole decoded table (a third less peak memory). checkpoints:
     section ORSK of an indexed itch file, whose every checkpoint is then checked during the read (no second pass over the file)."""
     def same(k, a, b):
-        if not _same_values(a, b): raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
+        if not _same_values(a, b):
+            raise RuntimeError('internal error: column %r does not read back exactly; '
+                               'nothing written' % k)
     if layout not in ('levels', 'snapshots'):
         if checkpoints:
             try:      # a whole read that replays from every checkpoint and checks each one against the replay before it
