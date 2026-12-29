@@ -98,9 +98,14 @@ def meta(src):
     if m is None: raise ValueError('not a DataFrame file (written by carnet.write): no description section')
     return m
 
+def _has_minus_zero(x):
+    """Whether a zero with a minus sign is among the numbers. Whole numbers have no such zero."""
+    return bool(np.signbit(x[x == 0]).any())
+
 def _as_ints(v):
     """(integers, decimals, kind) for a numeric column, exactly: floats are scaled by 10**d for the smallest d (<= 12) that
-    makes every value a whole number and gives the same float back; otherwise their 64-bit patterns are stored."""
+    makes every value a whole number and gives the same float back; otherwise, and if a value is minus zero, their 64-bit
+    patterns are stored."""
     v = np.asarray(v)
     if v.dtype == bool: return v.astype(np.int64), 0, 'bool'
     if v.dtype.kind in 'iu':
@@ -108,10 +113,10 @@ def _as_ints(v):
         return v.astype(np.int64, copy=False), 0, 'int'
     if v.dtype.kind == 'f':
         x = v.astype(np.float64)
-        if np.isfinite(x).all() and (np.abs(x) < 1e15).all():
+        if np.isfinite(x).all() and (np.abs(x) < 1e15).all() and not _has_minus_zero(x):
             for d in range(13):
                 q = np.round(x * 10.0 ** d)
-                if np.abs(q).max(initial=0) < 2**53 and np.array_equal(q / 10.0 ** d, x) and np.array_equal(np.signbit(q), np.signbit(x)): return q.astype(np.int64), d, 'dec'
+                if np.abs(q).max(initial=0) < 2**53 and np.array_equal(q / 10.0 ** d, x): return q.astype(np.int64), d, 'dec'
         return x.view(np.int64), 0, 'f64bits'
     raise TypeError('column of dtype %s is not supported (only integers, booleans and floats)' % v.dtype)
 
@@ -178,7 +183,7 @@ def _write_levels(c, extra, snap=False):
     msg = c['msg'].astype(np.int64, copy=False); new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); del new
     cnt = np.diff(np.r_[st, len(msg)]).astype(np.int64)
     P, pd_, pk = _as_ints(c['price']); Q, qd, qk = _as_ints(c['size'])
-    if pk not in ('int', 'dec') or qk not in ('int', 'dec'): return None, 'price and size must be integers or exact decimals'
+    if pk not in ('int', 'dec') or qk not in ('int', 'dec'): return None, 'price and size must be integers or exact decimals (minus zero is neither)'
     if P.min() <= 0 or Q.min() < 0: return None, 'prices must be positive and sizes not negative'
     gp = int(np.gcd.reduce(P)); gq = int(np.gcd.reduce(Q[Q > 0])) if (Q > 0).any() else 1
     Pu = P // gp if gp != 1 else P; Qu = Q // gq if gq != 1 else Q
@@ -542,13 +547,18 @@ def write(df, path=None, layout='auto', coder=None, index=False):
         write_whole_file(path, out)
     return out
 
+def _same_values(a, b):
+    """Whether two columns have the same type and the same values, the sign of every zero included."""
+    if a.dtype != b.dtype: return False
+    if a.dtype.kind != 'f': return np.array_equal(a, b)
+    return np.array_equal(a, b, equal_nan=True) and np.array_equal(np.signbit(a), np.signbit(b))      # 0.0 == -0.0 is true
+
 def _check_back(out, c, names, layout, checkpoints=None):
     """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
     through the same code as read(), so the check never holds a whole decoded table (a third less peak memory). checkpoints:
     section ORSK of an indexed itch file, whose every checkpoint is then checked during the read (no second pass over the file)."""
     def same(k, a, b):
-        if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
-            raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
+        if not _same_values(a, b): raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
     if layout not in ('levels', 'snapshots'):
         if checkpoints:
             try:      # a whole read that replays from every checkpoint and checks each one against the replay before it
