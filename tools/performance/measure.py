@@ -20,6 +20,10 @@ REPEATS = 4
 LONGEST = 2.0  # seconds for the repeats of one operation, if there was one at least
 WATCHED = 1.5  # seconds that each operation goes on for while somebody watches
 KILOBYTE = 1024
+# The kernel keeps the most memory that a process has ever had. Writing this number to
+# the file `clear_refs` of the process sets it back to what the process has now. The
+# other numbers, 1 to 4, do other things (`man proc_pid_clear_refs`).
+SET_PEAK_BACK = '5'
 
 
 def _peak_memory():
@@ -29,7 +33,8 @@ def _peak_memory():
 
 
 def _forget_peak():
-    Path('/proc/self/clear_refs').write_text('5')
+    """Start again with `_peak_memory`, so that only what comes now counts."""
+    Path('/proc/self/clear_refs').write_text(SET_PEAK_BACK)
 
 
 def _operations(table, path):
@@ -40,8 +45,8 @@ def _operations(table, path):
     start = int(table[clock][len(table[clock]) // 2])
     return {
         'write': lambda: carnet.write(table, path),
-        'load everything': lambda: carnet.read(path),
-        'load one minute': lambda: carnet.read(path, start=start, end=start + MINUTE),
+        'read everything': lambda: carnet.read(path),
+        'read one minute': lambda: carnet.read(path, start=start, end=start + MINUTE),
     }
 
 

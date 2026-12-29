@@ -1,10 +1,11 @@
+import comment
 import compare
 import pytest
 import watch
 
 
-def line(before, after, measure='time'):
-    return compare.Row(1_000, 'write', measure, [before], [after])
+def line(before, after, measure='time', what='write'):
+    return compare.Row(1_000, what, measure, [before], [after])
 
 
 @pytest.mark.parametrize(
@@ -19,6 +20,13 @@ def line(before, after, measure='time'):
 )
 def test_a_time_gets_the_right_verdict(before, after, verdict):
     assert line(before, after).verdict == verdict
+
+
+def test_reading_may_lose_less_than_writing():
+    assert line(1.0, 1.12).verdict == 'ok'
+    assert line(1.0, 1.12, what='read everything').verdict == 'warning'
+    assert line(1.0, 1.28).verdict == 'warning'
+    assert line(1.0, 1.28, what='read one minute').verdict == 'failure'
 
 
 def test_a_file_may_hardly_grow():
@@ -47,3 +55,31 @@ def test_a_large_loss_passes_with_a_reason_however_large(monkeypatch):
 
 def test_a_curve_goes_from_zero_to_the_largest():
     assert watch.curve([0, 1, 2, 4]) == '\u2581\u2583\u2585\u2588'
+
+
+def results(kind, *lines):
+    rows = [
+        {
+            'rows': 1_000,
+            'what': what,
+            'measure': 'time',
+            'before': '1 ms',
+            'after': '2 ms',
+            'change': change,
+            'verdict': verdict,
+        }
+        for what, change, verdict in lines
+    ]
+    return {'kind': kind, 'words': '', 'lines': rows}
+
+
+def test_a_comment_starts_with_the_worst():
+    good = results('stock', ('write', 0.01, 'ok'))
+    bad = results(
+        'crypto', ('write', 1.0, 'failure'), ('read everything', 0.2, 'warning')
+    )
+    text = comment.comment([good, bad], 'an address')
+    assert 'much worse' in text.splitlines()[0]
+    assert '**crypto, 1,000 rows: write, time** +100.0%' in text
+    assert '| write, time | +1.0% | +100.0% ❌ |' in text
+    assert 'nothing got worse' in comment.comment([good], 'an address').splitlines()[0]
