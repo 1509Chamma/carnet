@@ -26,9 +26,9 @@ exactly, in far fewer bytes than general-purpose formats manage.
 
 The name is said "car-nay". A *carnet* is a notebook, and in French the order book is the *carnet d'ordres*.
 
-!!! warning "Experimental until peer review"
-    The price-level layout is stable: files written today will keep reading. The per-order layout is experimental and may
-    change. It runs on Linux, macOS and Windows, on x86-64 and on ARM. Keep your raw recordings until you trust Carnet with your data.
+!!! warning "Experimental until version 1.0"
+    The file format still changes, and a new version may not read files written by an older one. It then says so and never
+    returns wrong values. Keep your original data. Carnet runs on Linux, macOS and Windows, on x86-64 and on ARM.
 
 ## Install
 

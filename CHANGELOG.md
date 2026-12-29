@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - The module `obf6` is now `level_blocks`, and the C functions start with `carnet_`. `OBF_THREADS` is no longer read.
 - Files written before open as they did. Tables written now have the same bytes, with one exception: a small `itch` file that uses the
   package's own number coder now says `builtin` in its description, where it said `lobpack`.
+- **Until version 1.0 a new version may not read files written by an older one** (decision 0011). This version still reads every file since
+  0.23.0. The next layout for price levels will replace today's.
 - `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
 
 **Added**

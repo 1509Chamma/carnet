@@ -15,9 +15,9 @@ carnet convert book.parquet book.carnet --rename time=ts_recv# also CSV, Arrow, 
 
 | Layout | Columns | Status |
 |---|---|---|
-| `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | stable |
-| `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new; stable once released (a golden file is added with the release) |
-| `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
+| `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | works and is tested |
+| `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new |
+| `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | works and is tested |
 | `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install carnet[itch]` (Pcodec as the stream coder) |
 
 **Part of a file.** `carnet.read(path, start=t0, end=t1)` gives the rows whose time (`ts` for `itch`, `ts_recv` for `levels` and `snapshots`)
@@ -108,12 +108,13 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 per-order files over 4 MB, use every core by default. Set the environment variable `CARNET_THREADS=1` for single-threaded
 work (the benchmark does), or any other number to cap it.
 
-**Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
-`"schema": "lob1"`, and the `levels`, `columns` and, once released, `snapshots` table layouts) will be read by every later version. New layout versions may
-appear; older ones keep reading, and the golden files in `carnet/tests/golden/` are read and checked on every release. The `itch`
-layout is experimental and has no such promise yet. The project is still at 0.x, so keep your raw recordings as well until 1.0.
-The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs
-0.25.0 or later to read it, while 0.25.0 reads every older file.
+**No promise before version 1.0.** The file format still changes, and a new version may not read files written by an older one. What you can
+rely on is that it says so: a version that does not know a file raises an error and never returns wrong values. `CHANGELOG.md` says when
+older files stop being read. To take a file along, read it with the version that wrote it and write it again with the new one. The safest
+way is to keep your original data until 1.0. From then on, every version will read the files of all versions since 1.0.
+
+This version reads every file since 0.23.0. The other way round there are limits: from 0.25.0 table files store their description
+compressed, so a file written by 0.25.0 needs 0.25.0 or later.
 
 Files packed in the lob1 schema
 carry `"schema": "lob1"` in their META section. Files packed by earlier prototypes (before the Feed interface) still unpack

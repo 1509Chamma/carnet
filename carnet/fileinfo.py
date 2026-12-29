@@ -189,7 +189,7 @@ def _version_line(in_mtz1):
     if in_mtz1:
         return (f'  written by carnet {MTZ1_FIRST_VERSION} or later (description in section MTZ1); reading the description needs '
                 f'{MTZ1_FIRST_VERSION} or later, and its data codecs may need a newer reader (docs/SPEC.md)')
-    return '  written by carnet 0.23.0 or 0.24.x (description in section META); every later version reads it'
+    return '  written by carnet 0.23.0 or 0.24.x (description in section META); this version reads it'
 
 
 def _itch_line(meta):

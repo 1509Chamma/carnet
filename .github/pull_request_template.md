@@ -8,7 +8,7 @@
 <!-- Tests added or updated. For perf: the paired benchmark run (file under bench/results/) and the gain against the noise. -->
 
 ## On disk
-<!-- "Nothing" or: what is written differently, the new version tag, and the reader for older files (docs/SPEC.md updated). -->
+<!-- "Nothing" or: what is written differently, the new version tag, and which older files no longer read (docs/SPEC.md and CHANGELOG.md updated). -->
 
 ## Checklist
 - [ ] `python -m pytest -q --pyargs carnet.tests` passes and new behaviour has a test

@@ -8,8 +8,8 @@ Much of Carnet is written by AI agents under human review. These notes keep that
 - **Two tracks.** Research (ideas, measurements, proofs) lives in `bench/proto/` and `bench/results/` and may land on `main`
   directly as `research:` commits; it never changes the package. Engineering changes the package, on a branch, and needs a pull
   request with evidence.
-- **Never break old files.** Every file written by an earlier version must keep reading (golden files in
-  `carnet/tests/golden/`). Changes to what is written need a new flag or tag, a reader for the old form, and `docs/SPEC.md`.
+- **Never misread a file.** Changes to what is written need a new name for the layout, the block or the kind of column, so that a version
+  refuses what it does not know (it skips sections that it does not know), and `docs/SPEC.md`. Before 1.0 the reader for an old form may go, but only where the maintainer has decided it (decision 0011).
 - **Numbers need a source.** Sizes and speeds come from scripts under `bench/` with the method in `bench/DESIGN.md`. Timing needs
   a quiet machine: if other agents share it, measure sizes and correctness only and leave timing to the one agent that owns the
   machine. Record negative results as carefully as positive ones.

@@ -1,8 +1,8 @@
 # The per-order layout (experimental)
 
 !!! warning "Experimental"
-    The `itch` layout works and is tested on every release, but its file layout may still change and it is not covered by the
-    compatibility promise yet. Keep the source data for anything you store this way. It becomes stable once its layout is
+    The `itch` layout works and is tested on every release, but its file layout will still change more than
+    the others. Keep the source data for anything you store this way. It becomes stable once its layout is
     written into the specification, checked by a second implementation or an independent review, and fuzzed in CI for a release
     (see [Contributing](../contributing.md#stable-and-experimental)).
 

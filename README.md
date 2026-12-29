@@ -114,8 +114,9 @@ how; `bench/README.md` covers the full research benchmark behind the numbers abo
 
 ## Status
 
-**Experimental until peer review.** The price-level layout is stable: files written today will keep reading. The per-order layout
-is experimental and may change. Linux, macOS (Apple silicon) and Windows on 64-bit machines are supported and tested in CI.
+**Experimental until version 1.0.** The file format still changes, and a new version may not read files written by an older one. It then
+says so and never returns wrong values. Keep your original data, or the version that wrote a file. Linux, macOS (Apple silicon) and
+Windows on 64-bit machines are supported and tested in CI.
 
 ## Install
 

@@ -5,14 +5,14 @@ Two standard layouts are recognised and stored with the order-book codecs; any o
 levels   one row per price-level update:
          ts_recv (int ns), ts_exch (int ns), msg (int: rows of one feed message share it, consecutive), side (1 bid, -1 ask),
          price, size (integers, or decimals such as 60397.91 that are exact in some number of decimal places)
-         Rows of a message must share ts_recv and ts_exch. Stored with the price-level codec (stable).
+         Rows of a message must share ts_recv and ts_exch. Stored with the price-level codec.
 snapshots the same columns, where every message is a whole snapshot of the book (every level of the top D, or of the whole
          book), bids best first then asks best first. Stored as the levels layout, except that each ten-minute block may hold the
          changes between consecutive snapshots instead, whichever is smaller (carnet/snapshots.py). Chosen only when asked for.
 itch     one row per Nasdaq ITCH order event, columns as bench/itch/itch.c writes them:
          ts, ref, new_ref, shares, price, type (ASCII A F E C X D U), side. Stored with the book-aware per-order codec
          (EXPERIMENTAL: format may change).
-other    any table of integer, boolean or float columns, each column stored by itself (stable, lossless, not order-book aware).
+other    any table of integer, boolean or float columns, each column stored by itself (lossless, not order-book aware).
 
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.

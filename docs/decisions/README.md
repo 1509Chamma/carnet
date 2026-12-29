@@ -15,3 +15,4 @@ Records are not edited once accepted; a later record supersedes an earlier one.
 | [0008](0008-paged-per-order-streams.md) | Per-order files can carry a seek table and replay checkpoints for random access | Accepted; how checkpoints are stored superseded by 0009 |
 | [0009](0009-chained-delta-checkpoints.md) | Replay checkpoints are stored as a chain of deltas | Accepted |
 | [0010](0010-carnet.md) | The project is called Carnet and files end in `.carnet` | Accepted |
+| [0011](0011-no-promise-before-one.md) | No promise to read older files before version 1.0 | Accepted |

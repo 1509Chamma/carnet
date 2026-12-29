@@ -122,7 +122,7 @@ def _values_hash(d):
     return hashlib.sha256(b''.join(k.encode() + str(np.asarray(v).dtype).encode() + np.ascontiguousarray(v).tobytes() for k, v in d.items())).hexdigest()
 
 def test_golden_files_still_read(monkeypatch):
-    """the compatibility promise: files written by 0.23.0 in stable layouts read back to the same content in every later version;
+    """files written by 0.23.0 and later still read back to the same content, as docs/USAGE.md says of this version;
     files marked "grid": "test" were written on the small page and checkpoint grid of _small_grid and are read with it"""
     import json, hashlib
     G = os.path.join(os.path.dirname(__file__), 'golden'); man = json.load(open(os.path.join(G, 'MANIFEST.json')))

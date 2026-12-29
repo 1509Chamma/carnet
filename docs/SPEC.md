@@ -2,7 +2,7 @@
 
 Everything is little-endian. "Bit stream" means bits appended from the least significant bit of each byte upward; a value of w bits
 occupies w consecutive bit positions, low bit first. The reference code is carnet/level_blocks.c (reader `carnet_scan`, writer `enc6`) and carnet/level_blocks.py.
-This layout changed often during development (see bench/HISTORY.md). From 0.23.0 on, every file written in a stable layout stays readable by later versions: a change means a new version tag, never a new meaning for an old one (see README, compatibility promise).
+This layout changed often during development (see bench/HISTORY.md). Until version 1.0 a new version of the package may not read files written by an older one. A change always means a new version tag, never a new meaning for an old one, so a reader refuses what it does not know (see USAGE.md, which files read with which version).
 
 ## 1. What is stored
 A sequence of **messages**. Each message has a receive time (ns), an exchange time (us), and a list of **rows**: side, price (whole

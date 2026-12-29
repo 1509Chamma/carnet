@@ -3,7 +3,7 @@
 ## Two kinds of version
 
 - **Package versions** follow semantic versioning: `MAJOR.MINOR.PATCH`. Until 1.0.0, a minor version may change the Python API.
-- **File format versions** are separate. They are recorded inside each file: block tags such as `OBB6`, section tags such as `XTR1`, and the `schema` field in META. A package release may add a new file version, but **it must keep reading every older one**. Writers always write the newest stable version.
+- **File format versions** are separate. They are recorded inside each file: block tags such as `OBB6`, section tags such as `XTR1`, and the `schema` field in META. Until 1.0.0 a minor version may stop reading older files, and `CHANGELOG.md` says so. From 1.0.0 on, a release may add a new file version, but **it must keep reading every older one**. Writers always write the newest version.
 
 ## Steps
 
