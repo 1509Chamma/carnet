@@ -6,6 +6,7 @@
   carnet info                                           the version, and which build of the C core this processor runs
   carnet pack-dir IN OUT                                every recording under IN into the same layout under OUT
   carnet unpack-dir IN OUT [--plain]                    and back (.jsonl.zst, or .jsonl with --plain)
+  carnet show FILE [--rows N]                           the first 10 (or N) rows of a table, or lines of a recording
   carnet venues                                         the venues this installation knows
   carnet convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|snapshots|itch|columns] [--rename old=new,...]
                                                      a table file -> OUT (read with carnet.read / read_pandas / read_polars)
@@ -13,7 +14,7 @@
 file, so the feed's checksums need not be stored. Nothing is ever overwritten or deleted."""
 import sys, os, time
 import zstandard as zs
-from . import fileinfo, level_blocks, lob
+from . import fileinfo, lob, show
 from ._whole_file import write_whole_file
 
 # What packed recordings end in: the first is what `pack` writes, the others are from before the project was called Carnet
@@ -50,12 +51,6 @@ def _utc(ns): return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(ns / 1e9)) +
 def _packed_ending(path):
     """The ending of a packed recording's file name, or None if the name has none of them."""
     return next((ending for ending in PACKED_ENDINGS if path.endswith(ending)), None)
-
-
-def _holds_a_table(file):
-    """Whether the file (its bytes) was written by `carnet.write` and not by `carnet.pack`."""
-    kind, _ = fileinfo._description(level_blocks.sections(file))
-    return kind == 'frame'
 
 
 def pack_dir(src, dst):
@@ -114,7 +109,9 @@ def unpack_dir(src, dst, compress=True):
             if os.path.exists(out): print('  exists, left as it is:', out); continue
             try:
                 file = open(os.path.join(root, f), 'rb').read()
-                if _holds_a_table(file): print('  a table, not a recording, skipped:', os.path.join(root, f)); continue
+                if fileinfo.holds_a_table(file):
+                    print('  a table, not a recording, skipped:', os.path.join(root, f))
+                    continue
                 text = lob.unpack(file)
                 write_whole_file(out, zs.ZstdCompressor(level=19).compress(text) if compress else text, take_over=False); n += 1
             except Exception as e: failed.append((f, str(e))); print('  FAILED', f, e)
@@ -161,6 +158,9 @@ def main(a):
     if len(a) >= 3 and a[0] == 'pack-dir': pack_dir(a[1], a[2]); return
     if len(a) >= 3 and a[0] == 'unpack-dir': unpack_dir(a[1], a[2], compress='--plain' not in a); return
     if len(a) >= 3 and a[0] == 'convert': convert(a); return
+    if a[:1] == ['show']:
+        show.main(a[1:])
+        return
     if a == ['info']: build_info(); return
     if len(a) < 2 or a[0] not in ('pack', 'unpack', 'info'): raise SystemExit(__doc__)
     cmd, path = a[0], a[1]
