@@ -103,6 +103,28 @@ def _description(secs):
     return 'recording', meta
 
 
+def holds_a_table(buf):
+    """Say which of the two kinds of file this is.
+
+    Parameters
+    ----------
+    buf : bytes
+        The whole file.
+
+    Returns
+    -------
+    bool
+        True for a table written by `carnet.write`, False for a recording written by `carnet.pack`.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged or is not a Carnet file.
+    """
+    kind, _ = _description(level_blocks.sections(buf))
+    return kind == 'frame'
+
+
 # ------------------------------------------------------------------------------------------------ the lines of a description
 def _block_lines(buf, blocks):
     """The lines that sum up the price-level blocks: counts, time range and how many use each coding option."""

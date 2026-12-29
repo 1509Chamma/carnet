@@ -223,6 +223,7 @@ pack them to the same bytes again, and a damaged Kraken file must raise ValueErr
     carnet info 10.carnet                       # venue, symbol, times and counts; blocks and bytes per section
     carnet info table.carnet                    # a file from carnet.write: layout, rows, columns with their dtypes,
                                                # bytes per section and the versions that can read it
+    carnet show table.carnet                    # the first 10 rows of a table, or lines of a recording (--rows N for more)
     carnet pack-dir IN OUT  /  carnet unpack-dir IN OUT [--plain]
 It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m carnet` does the same.
 

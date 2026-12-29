@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
 
 **Added**
+- `carnet show FILE` prints the first rows of a table or the first lines of a recording (`--rows N`, 10 by default).
 - `level_blocks.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
   and keeps them only where they make the block more than 3% smaller. A 10% prefix of each group of six blocks decides whether
   they are worth a full encode. On the eight development hours, two Coinbase BTC hours get 5.6% and 5.3% smaller (all eight
