@@ -62,6 +62,9 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
+- `carnet.write` keeps the sign of a minus zero (`-0.0`) in columns of floats. It came back as `0.0` with no error, because the check after
+  writing compared with `==`, for which both are equal. A price-level table with a size of minus zero is now stored as plain columns, and a
+  warning says how to avoid it.
 - `carnet.write(table, path)`, `carnet pack`, `unpack` and `convert` put a file on the disk before it gets its name, and the name before they
   return. After a power cut within seconds of a write, a new file could be empty although `write` had returned.
 - `scan_polars`: a query that limits the rows of the file itself, such as `.head(5)`, now returns that many rows. It returned whole batches

@@ -62,12 +62,14 @@ From top to bottom: a docstring that explains the idea, imports, constants, priv
 meet the parts before the functions that use them.
 
 - One module does one job. If its docstring needs the word "and", it may be two.
-- Meaningful numbers are named constants at the top, with a comment that says what they are and, if they were measured, where.
+- Meaningful numbers are named constants at the top, with a comment that says what they are and, if they were measured, where. So are
+  letters and words that stand for something, such as NumPy's `'f'` for floats: the name says what is meant, and there is one place to
+  change it.
 
 ## A function
 
 - It does one thing. A public function reads as a short list of named steps.
-- One statement a line, at most 88 characters.
+- One statement a line, at most 88 characters. What follows an `if` or a `for` goes on the next line, however short it is.
 - Unusual cases return or raise first, so that the main path is not nested. A reader has to keep every open condition in mind. Where a
   loop still needs a loop or several conditions inside it, the inner part becomes a function with a name of its own.
 - Write `if` and `else` as statements, not as one expression (`a if x else b` in Python, `x ? a : b` in C). It is read once, not twice.
