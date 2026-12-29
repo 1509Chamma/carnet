@@ -58,7 +58,9 @@ class Limit(NamedTuple):
 
 LIMITS = {
     'size': Limit(warning=0.001, failure=0.02, unseen=16),  # bytes
-    'time': Limit(warning=0.15, failure=0.30, unseen=0.0005),  # seconds
+    # A file is written once and read many times, so reading may lose less.
+    'write time': Limit(warning=0.15, failure=0.30, unseen=0.0005),  # seconds
+    'read time': Limit(warning=0.10, failure=0.25, unseen=0.0005),
     'memory': Limit(warning=0.15, failure=0.30, unseen=4e6),  # bytes
 }
 
@@ -80,7 +82,10 @@ class Row(NamedTuple):
     @property
     def verdict(self):
         """Say ``ok``, ``warning`` or ``failure``."""
-        limit = LIMITS[self.measure]
+        kind = self.measure
+        if kind == 'time':
+            kind = f'{self.what.split()[0]} time'
+        limit = LIMITS[kind]
         more = statistics.median(self.after) - statistics.median(self.before)
         if more < limit.unseen or self.change < limit.warning:
             return 'ok'
@@ -244,12 +249,30 @@ def _conclusion(lines):
     ), True
 
 
+def _save(kind, lines, words, path):
+    """Write the results for `comment.py`."""
+    results = [
+        {
+            'rows': line.rows,
+            'what': line.what,
+            'measure': line.measure,
+            'before': _shown(line.before, line.measure, line.rows),
+            'after': _shown(line.after, line.measure, line.rows),
+            'change': line.change,
+            'verdict': line.verdict,
+        }
+        for line in lines
+    ]
+    Path(path).write_text(json.dumps({'kind': kind, 'words': words, 'lines': results}))
+
+
 def main():
     """Compare the two versions and print the report."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('kind', choices=tables.KINDS)
     parser.add_argument('--before', required=True, metavar='PYTHON')
     parser.add_argument('--after', required=True, metavar='PYTHON')
+    parser.add_argument('--results', metavar='FILE', help='also write them as JSON')
     options = parser.parse_args()
     pythons = (options.before, options.after)
     lines = []
@@ -260,6 +283,8 @@ def main():
             lines += _compared(pythons, path, rows)
         used = _usage_of(pythons, path)
     words, fails = _conclusion(lines)
+    if options.results:
+        _save(options.kind, lines, words, options.results)
     title = f'## Performance: {options.kind}'
     print('\n'.join([title, '', words, '', *_table_of(lines), '', *used]))
     sys.exit(fails)

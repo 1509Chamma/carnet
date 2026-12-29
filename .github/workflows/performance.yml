@@ -45,6 +45,13 @@ jobs:
         run: |
           "$RUNNER_TEMP/python-after/bin/python" tools/performance/compare.py "$KIND" \
             --before "$RUNNER_TEMP/python-before/bin/python" \
-            --after "$RUNNER_TEMP/python-after/bin/python" > "$RUNNER_TEMP/report.md" || failed=1
+            --after "$RUNNER_TEMP/python-after/bin/python" --results "$KIND.json" > "$RUNNER_TEMP/report.md" || failed=1
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/report.md"
           exit "${failed:-0}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: performance-${{ matrix.kind }}
+          path: ${{ matrix.kind }}.json
+          if-no-files-found: ignore
+          retention-days: 30

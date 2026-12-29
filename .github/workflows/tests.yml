@@ -36,7 +36,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Build and install (default, portable flags)
-        # uv installs the same packages as pip in less time
+        # uv installs the same packages as pip in less time. Keeping them from run to run saved nothing: fetching what was kept
+        # took as long as the download
         run: |
           python -m pip install uv
           uv pip install --system ".[test]"

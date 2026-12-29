@@ -1,10 +1,12 @@
-# Every check of a change. All stages start at once, so the whole takes as long as its slowest job.
+# Every check of a change. The quick pre-jobs come first, then everything else at once, so the whole takes little longer than
+# its slowest job.
 #
 #   pre-jobs         style, commit messages
 #   tests on ...     every system, with the Python versions it can have (tests.yml), and the documentation (docs.yml)
 #   C code           damaged files under the memory checker, plain C helpers, threads
 #   security         the settings of these files, and code scanning (security.yml)
 #   performance      this change against the version before it (performance.yml)
+#   comment          the performance results as a comment on the pull request
 #   post-jobs        one check that says whether all others passed
 name: CI
 on:
@@ -47,45 +49,51 @@ jobs:
           python tools/check_commit_msg.py --range "origin/$BASE..HEAD"
 
   linux:
+    needs: pre-jobs
     name: tests on Linux
     permissions:
       contents: read
-    uses: ./.github/workflows/tests.yml
+    uses: $/.github/workflows/tests.yml
     with:
       runner: ubuntu-latest
       pythons: '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
   linux-arm:
+    needs: pre-jobs
     name: tests on Linux, ARM
     permissions:
       contents: read
-    uses: ./.github/workflows/tests.yml
+    uses: $/.github/workflows/tests.yml
     with:
       runner: ubuntu-24.04-arm
       pythons: '["3.15"]'
   macos:
+    needs: pre-jobs
     # without 3.10: these machines and the Windows ones have to download it first, which takes longer than all the tests
     name: tests on macOS
     permissions:
       contents: read
-    uses: ./.github/workflows/tests.yml
+    uses: $/.github/workflows/tests.yml
     with:
       runner: macos-latest
       pythons: '["3.11", "3.12", "3.13", "3.14", "3.15"]'
   windows:
+    needs: pre-jobs
     name: tests on Windows
     permissions:
       contents: read
-    uses: ./.github/workflows/tests.yml
+    uses: $/.github/workflows/tests.yml
     with:
       runner: windows-latest
       pythons: '["3.11", "3.12", "3.13", "3.14", "3.15"]'
   docs:
+    needs: pre-jobs
     name: documentation
     permissions:
       contents: read
-    uses: ./.github/workflows/docs.yml
+    uses: $/.github/workflows/docs.yml
 
   damaged-files:
+    needs: pre-jobs
     name: C code (damaged files, ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -124,6 +132,7 @@ jobs:
           python tools/fuzz_files.py --rounds 3000
           python tools/fuzz_files.py --rounds 1000 --reseal
   helpers-and-threads:
+    needs: pre-jobs
     name: C code (plain helpers, threads)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -139,18 +148,50 @@ jobs:
         run: sh tools/first_use_selftest.sh
 
   security:
+    needs: pre-jobs
     name: security
     permissions:
       contents: read
       security-events: write      # code scanning shows what it finds in the Security tab
-    uses: ./.github/workflows/security.yml
+    uses: $/.github/workflows/security.yml
 
   performance:
+    needs: pre-jobs
     name: performance
     permissions:
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/performance.yml
+    uses: $/.github/workflows/performance.yml
+
+  comment:
+    # Whoever reviews should see a loss without looking for it. A pull request from a copy of the repository gets no comment:
+    # GitHub gives its jobs no right to write, and that is good. The results are on the page of the run in any case.
+    name: performance comment
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository && needs.performance.result != 'skipped'
+    needs: performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: performance-*
+          path: results
+          merge-multiple: true
+      - name: Write the comment, or replace the one from the last run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/performance/comment.py "$RUN" results/*.json > comment.md
+          gh pr comment "$NUMBER" --body-file comment.md --edit-last --create-if-none
 
   post-jobs:
     # one name for the branch rules of main to ask for, however the list above changes
@@ -161,14 +202,20 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Show the result of every stage on the page of the run
+      - name: Draw the pipeline with its results on the page of the run
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           {
-            echo "| Stage | Result |"
-            echo "|---|---|"
-            echo "$RESULTS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+            echo '```mermaid'
+            echo 'flowchart LR'
+            echo 'classDef success fill:#1a7f37,color:#fff,stroke:#1a7f37'
+            echo 'classDef failure fill:#cf222e,color:#fff,stroke:#cf222e'
+            echo 'classDef skipped fill:#6e7781,color:#fff,stroke:#6e7781'
+            echo 'classDef cancelled fill:#6e7781,color:#fff,stroke:#6e7781'
+            echo "$RESULTS" | jq -r 'to_entries[] | "\(.key)([\(.key)]):::\(.value.result)"'
+            echo "$RESULTS" | jq -r 'keys[] | select(. != "pre-jobs") | "pre-jobs --> \(.) --> post-jobs([post-jobs])"'
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Fail if one of them did not pass
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
