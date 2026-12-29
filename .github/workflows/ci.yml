@@ -4,6 +4,7 @@
 #   tests on ...     every system, with the Python versions it can have (tests.yml), and the documentation (docs.yml)
 #   C code           damaged files under the memory checker, plain C helpers, threads
 #   security         the settings of these files, and code scanning (security.yml)
+#   performance      this change against the version before it (performance.yml)
 #   post-jobs        one check that says whether all others passed
 name: CI
 on:
@@ -144,11 +145,18 @@ jobs:
       security-events: write      # code scanning shows what it finds in the Security tab
     uses: ./.github/workflows/security.yml
 
+  performance:
+    name: performance
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/performance.yml
+
   post-jobs:
     # one name for the branch rules of main to ask for, however the list above changes
     name: all checks passed
     if: always()
-    needs: [pre-jobs, linux, linux-arm, macos, windows, docs, damaged-files, helpers-and-threads, security]
+    needs: [pre-jobs, linux, linux-arm, macos, windows, docs, damaged-files, helpers-and-threads, security, performance]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

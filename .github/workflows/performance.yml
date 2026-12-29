@@ -1,0 +1,50 @@
+# Compares a change with the version before it on made-up tables: file size, time, memory, and what the process uses over time.
+# ci.yml calls it. tools/performance/compare.py says what is a warning, what is an error, and how to give a reason for a loss.
+name: Performance
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  compare:
+    name: ${{ matrix.kind }}
+    runs-on: ubuntu-latest      # one system is enough: both versions run on the same machine, in turns
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read       # to look for a reason in the text of the pull request
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [crypto, stock, orders, extras]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2        # the change and the version before it
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build both versions
+        run: |
+          python -m pip install uv
+          git worktree add "$RUNNER_TEMP/before" HEAD^1
+          uv venv "$RUNNER_TEMP/python-before"
+          uv venv "$RUNNER_TEMP/python-after"
+          uv pip install --python "$RUNNER_TEMP/python-before" "$RUNNER_TEMP/before[itch]"
+          uv pip install --python "$RUNNER_TEMP/python-after" ".[itch]" pytest
+      - name: The rules for warnings and errors work
+        # not `python -m pytest`, which would find the source folder before the installed package
+        run: '"$RUNNER_TEMP/python-after/bin/pytest" -q tools/performance'
+      - name: Compare
+        env:
+          KIND: ${{ matrix.kind }}
+          PULL_REQUEST: ${{ github.event.pull_request.url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$RUNNER_TEMP/python-after/bin/python" tools/performance/compare.py "$KIND" \
+            --before "$RUNNER_TEMP/python-before/bin/python" \
+            --after "$RUNNER_TEMP/python-after/bin/python" > "$RUNNER_TEMP/report.md" || failed=1
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/report.md"
+          exit "${failed:-0}"

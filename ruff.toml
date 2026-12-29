@@ -19,6 +19,7 @@ convention = "numpy"
 "carnet/columns.py" = ["F401", "E501", "I"]    # re-exports the column coders
 "carnet/legacy/*" = ["F841"]      # frozen readers for old files
 "**/tests/*" = ["D"]               # the name of a test says what it checks
+"tools/performance/test_*" = ["D"]
 
 # Files that do not follow the guide yet, and the rules they break.
 # This list, and the one below, may only get shorter.
