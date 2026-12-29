@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/1509Chamma/carnet/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/1509Chamma/carnet/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/1509Chamma/carnet/actions/workflows/proofs.yml"><img alt="Lean proofs" src="https://github.com/1509Chamma/carnet/actions/workflows/proofs.yml/badge.svg"></a>
-  <img alt="Python 3.10 to 3.13" src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776ab">
+  <img alt="Python 3.10 to 3.15" src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.15-3776ab">
   <img alt="Platforms: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
   <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-green"></a>
