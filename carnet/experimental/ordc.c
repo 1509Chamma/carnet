@@ -1,4 +1,4 @@
-/* Book-aware per-order codec, C port of bench/proto/ordc.py (the executable spec): the event table <-> 16 integer streams.
+/* Book-aware per-order codec, C port of ordc_spec.py (the executable spec): the event table <-> 16 integer streams.
    Streams, in order: type gap a_side a_price a_shares a_ref which esc_ref full shares match c_flag c_price u_ref u_shares u_price.
    Age rank of an order (which, 1 = newest live order) comes from a Fenwick tree over add sequence numbers; refs are found with
    an open-addressing hash table (linear probing, backward-shift deletion). The inverse checks every index it reads and

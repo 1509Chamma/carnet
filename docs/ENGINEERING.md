@@ -6,8 +6,7 @@ backed it. These rules apply to everyone, human or AI.
 ## The two tracks
 
 **Research** asks whether an idea could help: a lower bound, a new way to code a column, a measurement of how order books
-behave. Research lives in `bench/` (scripts in `bench/proto/`, write-ups in `bench/results/`, open questions in
-`bench/LITERATURE_GAPS.md`) and never changes the package on its own. Negative results are recorded as carefully as positive ones.
+behave. Its scripts and logs are kept outside this repository, and it never changes the package on its own. Negative results are recorded as carefully as positive ones.
 
 **Engineering** puts an idea into the package. It happens on a branch, comes in through a pull request and only lands when the
 benchmark shows the gain and every check passes. A research result becomes an engineering change only if it matters in practice.
@@ -41,8 +40,8 @@ Types:
 | `refactor` | a code change that changes no behaviour and no bytes |
 | `test` | tests only |
 | `docs` | documentation only |
-| `bench` | the benchmark harness, its data scripts or a recorded result |
-| `research` | a study under `bench/proto` or `bench/results` that does not touch the package |
+| `bench` | the benchmark in the package |
+| `research` | a proof or a measurement that does not touch the package |
 | `build` / `ci` | packaging, compiler flags, workflows |
 | `chore` | anything else that users never see |
 
@@ -55,8 +54,7 @@ perf(levels): read the written file back one block at a time
 The read-back check held the whole decoded table, which was a third of
 the peak write memory. Peak memory on one thread falls from 89 to 43 MB
 (Coinbase ETH) and from 148 to 82 MB (Bybit BTC); writes are 11-31 ms
-faster in paired runs (bench/results/r81_write_memory.txt). Files are
-unchanged.
+faster in paired runs. Files are unchanged.
 ```
 
 ```
@@ -99,7 +97,7 @@ A change is done when:
 1. the tests pass, and new behaviour has a test;
 2. files written by every earlier version still read (the golden files in `carnet/tests/golden/` check this);
 3. damaged files still give an error, never a crash (`tools/fuzz_files.py`);
-4. speed or size claims come from `bench/` with the method in `bench/DESIGN.md`;
+4. speed or size claims come from `python -m carnet.benchmarks`, with the command;
 5. `docs/SPEC.md`, `docs/USAGE.md` and `CHANGELOG.md` say what changed.
 
 ## Style

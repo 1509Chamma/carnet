@@ -28,7 +28,7 @@ The classical results are not new mathematics; they are here because the format'
 
 ## Measured but not proved (open problems)
 
-Each of these is something the benchmark measured on real data (`bench/results/`) and nobody, as far as I know, has proved or
+Each of these is something the benchmark measured on real data and nobody, as far as I know, has proved or
 explained. Any of them would make a short paper.
 
 1. **Timestamps are mostly noise.** On Nasdaq ITCH, the gap between events costs about 20 bits, and its low bits are uniform:

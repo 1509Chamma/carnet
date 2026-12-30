@@ -6,9 +6,9 @@ stored; the paged streams, the seek table, the checkpoint spacing and the range 
 ## Context
 Decision 0008 stored every replay checkpoint of a per-order index in full: all live orders, about 34 bits each. On deep books
 that is most of the index's cost: +10.4% of the file on QQQ (about 6,600 live orders) and +20.2% on AAPL (about 40,000), while
-the paged streams and seek table cost under 0.03 bits an event (`bench/results/r90_orders_seek.txt`). Between two checkpoints
+the paged streams and seek table cost under 0.03 bits an event. Between two checkpoints
 most live orders survive unchanged: a checkpoint coded against the one before costs 2.4-7% of a full one on QQQ and 1-7.6% on
-AAPL, but 38-74% on thin books (`bench/results/r87_random_access.txt`). The Lean proof `proofs/LobBound/DeltaCheckpoints.lean`
+AAPL, but 38-74% on thin books. The Lean proof `proofs/LobBound/DeltaCheckpoints.lean`
 (on `main`) shows that a survivor bitmap plus the new orders is no larger than a full checkpoint of b bits an order exactly when
 |L1| <= b |L1 ∩ L2|, that is when more than one order in b survives from one checkpoint to the next. 0008 kept the index opt-in until this was done, and reserved a version byte in section ORSK for it.
 
@@ -22,7 +22,7 @@ its delta does not decode back exactly (neither happens on the replay's own stat
 checkpoint from the written bytes and replays every segment against it, so every delta is checked. Version 1 sections (full
 checkpoints only) still read. Layout version 3 of ORDC does not change.
 
-The period of 32 was measured against 8 and 16 (`bench/results/r93_orders_delta.txt`). Only QQQ, with 52 checkpoints, can tell
+The period of 32 was measured against 8 and 16. Only QQQ, with 52 checkpoints, can tell
 them apart: a full checkpoint every 16 costs +0.4% of the file more than every 32 and saves about 0.5 ms (6%) of a range read;
 every 8 costs +1.0% more and is slightly faster than full checkpoints. The other stocks have at most 12 checkpoints, so only
 their first is full under 16 or 32. We keep 32, the research rule, because size is what decides whether the index can be on by

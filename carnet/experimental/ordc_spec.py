@@ -1,4 +1,4 @@
-"""Reference (slow, Python) book-aware codec for per-order event tables (ITCH layout, see bench/itch/itch.c).
+"""Reference (slow, Python) book-aware codec for per-order event tables (ITCH layout, see carnet/frames.py).
 
 transform(events) -> dict of non-negative integer streams; inverse(streams) -> the identical events. The streams are then
 coded with the whole-number coder (carnet.columns.enc). This file is the executable spec; a C version comes later.

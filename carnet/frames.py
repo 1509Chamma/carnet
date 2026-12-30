@@ -9,7 +9,7 @@ levels   one row per price-level update:
 snapshots the same columns, where every message is a whole snapshot of the book (every level of the top D, or of the whole
          book), bids best first then asks best first. Stored as the levels layout, except that each ten-minute block may hold the
          changes between consecutive snapshots instead, whichever is smaller (carnet/snapshots.py). Chosen only when asked for.
-itch     one row per Nasdaq ITCH order event, columns as bench/itch/itch.c writes them:
+itch     one row per Nasdaq ITCH order event, with the columns
          ts, ref, new_ref, shares, price, type (ASCII A F E C X D U), side. Stored with the book-aware per-order codec
          (EXPERIMENTAL: format may change).
 other    any table of integer, boolean or float columns, each column stored by itself (stable, lossless, not order-book aware).

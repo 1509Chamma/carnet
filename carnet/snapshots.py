@@ -10,7 +10,7 @@ both ways and the smaller is kept:
   no longer in the snapshot. Empty messages (nothing changed) are kept, so every snapshot keeps its times.
 
 Deep levels mostly stay put between samples, so on Coinbase ETH full depth sampled every second the changes are a third of
-the whole snapshots (bench/results/r84a_snapshot_layout.txt); at the top 10 nearly every level changes and whole blocks win.
+the whole snapshots; at the top 10 nearly every level changes and whole blocks win.
 A snapshot that lists a level with size 0 cannot be told from a removal, so a block holding one is always written whole.
 The rule is specified in docs/SPEC.md section 3b; the merges themselves are `snap_diff` and `snap_rebuild` in level_blocks.c.
 

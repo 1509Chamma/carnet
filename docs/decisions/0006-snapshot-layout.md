@@ -7,7 +7,7 @@ Many people do not keep every update of the book: they sample it every second or
 each listing every level of the top D or of the whole book. Stored as they are, deep snapshots repeat almost everything: between
 two samples most deep levels keep their size. Stored as the changes between snapshots, a Coinbase ETH-USD book at full depth
 sampled every second takes a third of the space, and every five seconds a little over half; at the top 10, where nearly every
-level changes between samples, the changes are larger than the snapshots (`bench/results/r84a_snapshot_layout.txt`).
+level changes between samples, the changes are larger than the snapshots.
 Users still want the snapshots back, not the changes.
 
 ## Decision
@@ -30,8 +30,7 @@ top 50 every second and no better at full depth, and needs a side stream, so it 
 On the measured tables the layout is 3.07x smaller than `levels` at Coinbase full depth every second and 1.87x every five
 seconds, 1.5% smaller at Coinbase top 50 every second, and at most 2 bytes larger elsewhere (it keeps whole blocks there).
 Changes blocks read about 10% slower than whole blocks at full depth and up to 30% slower at the top 50, because each snapshot
-is rebuilt from the one before; writes take 1.3 to 2 times as long, because every block is encoded both ways
-(`bench/results/r85_snapshot_layout_engineering.txt`). Reading a time range starts at the key frame of its block, as before.
+is rebuilt from the one before; writes take 1.3 to 2 times as long, because every block is encoded both ways. Reading a time range starts at the key frame of its block, as before.
 A snapshot that lists a level with size 0 cannot be told from a removal, so its block is always written whole. Files in the
 other layouts are unchanged. Readers from before this version refuse `snapshots` files with an error, and this version's
 codec refuses a changes block anywhere outside this layout.

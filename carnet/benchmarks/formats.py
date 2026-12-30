@@ -14,8 +14,8 @@ import numpy as np
 #: The two kinds of table: price-level feeds and individual-order (ITCH) events.
 KINDS = ('levels', 'orders')
 
-#: Default settings of the built-in general-purpose formats. They are the settings the research benchmark uses
-#: (bench/DESIGN.md): each format at a strong, commonly used level rather than its slowest maximum.
+#: Default settings of the built-in general-purpose formats. Each format is at a strong, commonly used
+#: level rather than its slowest maximum.
 PARQUET_COMPRESSION = 'zstd'
 PARQUET_LEVEL = 3
 ARROW_COMPRESSION = 'lz4'

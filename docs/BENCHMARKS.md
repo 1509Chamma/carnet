@@ -82,9 +82,7 @@ can subclass `lb.PyArrowFormat`, which already converts between the benchmark's 
 | Write and read time | every format writes and reads the same table in turn, several runs (`--runs`), median and worst reported |
 | Peak memory | extra resident memory of one write and one read, each in a fresh process (Linux only) |
 
-Timing is only as good as the machine is quiet: close other work, run several times, and compare medians. The research
-benchmark under `bench/` goes further (cold reads from disk and slow links, held-out data, paired confidence intervals); its
-method is in `bench/DESIGN.md`.
+Timing is only as good as the machine is quiet: close other work, run several times, and compare medians.
 
 ## Synthetic data
 

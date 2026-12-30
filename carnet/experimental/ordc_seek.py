@@ -21,7 +21,7 @@ from ..columns import enc
 from . import ordc
 from .ordc import dec      # the same format as columns.dec, with the loops in C
 
-PAGE_EVENTS = 1 << 14             # a page holds the values of 2^14 events (bench/results/r87_random_access.txt: free inside the chunk grid)
+PAGE_EVENTS = 1 << 14             # a page holds the values of 2^14 events: free inside the chunk grid
 CHUNK_EVENTS = 1 << 18            # Pcodec fits its bins once per chunk; finer chunks cost up to 0.5 bits/event on deep books
 PAGES_PER_CHUNK = CHUNK_EVENTS // PAGE_EVENTS
 CK_GRID = 1 << 15                 # the finest checkpoint spacing; every spacing below is a multiple of it
@@ -31,7 +31,7 @@ PCODEC_LEVEL = 8                  # as the version 2 coder
 VERSION = 3                       # the layout version this module writes and reads (the "version" of the file description)
 CK_VERSION = 2                    # the ORSK version written: full and delta checkpoints (version 1, full only, still reads)
 CK_VERSIONS = (1, 2)              # ORSK versions this module reads
-CK_FULL_EVERY = 32                # a full checkpoint at least every so many (bench/results/r93_orders_delta.txt)
+CK_FULL_EVERY = 32                # a full checkpoint at least every so many
 KIND_FULL, KIND_DELTA = 0, 1      # a checkpoint's kind in the ORSK version 2 table
 D_GONE_BITMAP = 1                 # delta flag bits: removed base orders as a bitmap over the base,
 D_GONE_GAPS = 2                   # ... or as gaps between their positions (whichever is smaller),
@@ -103,7 +103,7 @@ def _n_pages(n):
 
 
 def _spacing(mean_live):
-    """checkpoint spacing in events for a book of this mean depth (bench/results/r87_random_access.txt, default rule)"""
+    """checkpoint spacing in events for a book of this mean depth"""
     for below, k in CK_SPACING:
         if mean_live < below:
             return k
@@ -402,8 +402,7 @@ def _gone(body, o, flags, nb):
 class _Chain:
     """The live orders along a chain of checkpoints, as positions into a pool of every order the chain has seen, so that a delta
     moves positions and shares but copies no references or prices (on AAPL, about 40,000 live orders, rebuilding a checkpoint
-    from a full one and 11 deltas took 2.5 ms this way against 3.3 ms applying each delta to whole arrays; see
-    bench/results/r93_orders_delta.txt)."""
+    from a full one and 11 deltas took 2.5 ms this way against 3.3 ms applying each delta to whole arrays)."""
 
     def __init__(self, ref, shares, price):
         self.refs, self.prices, self.pooled = [ref], [price], len(ref)
@@ -776,7 +775,7 @@ def _edges(ck, n, parts):
     """Where a whole read on two threads cuts [0, n): pieces of about equal length (every chunk, or about `parts` pieces when there
     are more than twice as many chunks) starting at checkpoints on chunk boundaries where there are enough of those (a chunk's
     metadata is then read once), and every one of the last TAIL_CHECKPOINTS checkpoints, so that the parts left to replay once
-    the decoding thread is done are short (bench/results/r96_indexed_reads.txt).
+    the decoding thread is done are short.
     Returns (edges, js): edges[0] = 0, edges[-1] = n and edges[s] = ck.event(js[s - 1]) in between."""
     m = len(ck); every = list(range(m)); aligned = [j for j in every if ck.event(j) % CHUNK_EVENTS == 0]
     pool = aligned if 2 * len(aligned) >= min(parts - 1, m) else every; at = np.array([ck.event(j) for j in pool])
@@ -821,7 +820,7 @@ def _parts(pg, out, edges, ck, js, check=False, checksum=None):
 
     Pcodec and the C replay release the GIL, but most pages decode in 1-20 us between two holds of the GIL, so two threads decoding
     pages at once mostly wait for each other (QQQ: no faster than one thread for all streams but type and gap); keeping all page
-    decoding on one thread avoids that (bench/results/r96_indexed_reads.txt). The replaying thread runs checksum (the section's
+    decoding on one thread avoids that. The replaying thread runs checksum (the section's
     checksum check) while it waits for the first part's pages; its error comes first.
     """
     head = pg.head; m = len(edges) - 1; wins = [None] * m; ready = [threading.Event() for _ in range(m)]

@@ -9,4 +9,4 @@ labels: research
 
 **How to test it** (the measurement that would show it works or does not, and on which data)
 
-**Related work** (papers, other formats, open problems in PROOFS.md or bench/LITERATURE_GAPS.md)
+**Related work** (papers, other formats, open problems in PROOFS.md)

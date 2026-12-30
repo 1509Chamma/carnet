@@ -14,6 +14,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   package's own number coder now says `builtin` in its description, where it said `lobpack`.
 - `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
 
+- **The research folder `bench/` is gone, from the history too.** On 29 December 2026 it was taken out of every commit and `main` was pushed
+  again, so commit numbers from before that day no longer match. Commits that touched only this folder are gone, and nothing else in the others changed. The entries below still name files
+  that were in it. The benchmark that ships with the package repeats the numbers in the README.
+
 **Added**
 - `carnet show FILE` prints the first rows of a table or the first lines of a recording (`--rows N`, 10 by default).
 - `level_blocks.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,

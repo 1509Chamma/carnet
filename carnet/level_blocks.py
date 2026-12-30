@@ -3,8 +3,7 @@ import ctypes as ct, numpy as np, zstandard as zs, struct, os
 from concurrent.futures import ThreadPoolExecutor
 from . import block_times
 FILE_MARKER=b'OBF6'       # the first four bytes of every file, from the project's first name; readers recognise existing files by them
-# Choosing the slower coding options of each block in write(). Measured on the eight development hours: price references in
-# bench/results/r88_block_refs.txt, the 'size before' kind in the per-block encoding study it cites (bench/results/r86_encoding_choice.txt).
+# Choosing the slower coding options of each block in write(). Measured on eight hours of Coinbase and Bybit.
 FEATURE_GAIN=0.97         # a slower feature (the 'size before' kind, price references) is kept in a block only if it makes it more than 3% smaller
                           # than the best option without it: each costs the reader about 1 to 2 ns a row, so it has to earn it
 GROUP_BLOCKS=6            # one sampled prefix settles, for a group of this many blocks, which options are worth a full encode
@@ -239,7 +238,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
         them are read row by row instead of eight rows at a time. False never uses them; True always does; ``'auto'``
         (REFS_PER_BLOCK) is a size-over-speed setting that keeps them in each block only where they make it more than 3%
         smaller (on the development hours: 5.3 and 5.6% smaller Coinbase BTC files that read 26 to 35% slower and write 60%
-        slower, bench/results/r88_block_refs.txt).
+        slower).
     heartbeats : dict of arrays, optional
         Heartbeat lines to keep (recv_ns, time_us, sequence, last_trade_id), stored in their own section.
     order : array of int, optional

@@ -9,9 +9,8 @@ previous state `L₁` stores one bit per order of `L₁` (does it survive into `
 orders of `L₂` that were not live in `L₁` in full. Orders cannot come back once gone, and a
 surviving order keeps its price, so `L₂` is exactly `(L₁ ∩ L₂) ∪ (L₂ \ L₁)` and this is lossless.
 
-Model of round 80's survivor-bitmap delta (`bench/results/r80_checkpoint_spacing.txt`) and of
-round 84b's estimate (1 bit per previous live order + 35 bits per new one). Not modelled: changed
-sizes of survivors and the gap-list alternative to the bitmap used by round 87.
+Model of the survivor-bitmap delta and of its estimate (1 bit per previous live order + 35 bits per new one). Not modelled: changed
+sizes of survivors and the gap-list alternative to the bitmap.
 
 Results:
 * `deltaCost_le_fullCost_iff`: a delta is no larger than a full checkpoint exactly when
@@ -73,7 +72,7 @@ lemma survival_iff (b : ℕ) (hb : 0 < b) (L₁ L₂ : Finset α) (hL : L₁.Non
   exact_mod_cast Iff.rfl
 
 /-- **Delta as a share of a full checkpoint.** With `σ = |L₁ ∩ L₂| / |L₂|` the share of the new
-state that was already live, `delta = |L₁| + (1 - σ) · full`. This is round 80's
+state that was already live, `delta = |L₁| + (1 - σ) · full`. This is the
 "delta ≤ (1 - survival) · full + L_base", and it holds with equality. -/
 theorem deltaCost_eq_base_add (b : ℕ) (L₁ L₂ : Finset α) (hL : L₂.Nonempty) :
     (deltaCost b L₁ L₂ : ℚ)
