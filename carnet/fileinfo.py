@@ -48,7 +48,7 @@ SECTION_NAMES = {
     b'MTZ1': 'file description', b'META': 'file description', b'COLS': 'columns stored by themselves',
     b'XTR1': 'extra per-message columns', b'ORDC': 'per-order codec (experimental)', b'ORCK': 'replay checkpoint',
     b'ORD1': "the feed's own row order", b'HBT1': 'heartbeats', b'LIN1': 'lines kept as text', b'ORD2': 'order events',
-    b'OBK1': 'starting book', b'KL32': 'Kraken level3 events', b'KL31': 'Kraken level3 events', b'KLB1': 'Kraken starting book',
+    b'OBK1': 'starting book',
 }
 # The columns each DataFrame layout stores in its codec; every other column is stored by itself (section COLS).
 CODEC_COLUMNS = {'levels': frames.LEVELS, 'snapshots': frames.LEVELS, 'itch': frames.ITCH}
@@ -234,7 +234,7 @@ def _describe_recording(buf, meta):
     out = [f"recording (carnet.pack): venue {meta.get('venue')}, symbol {meta.get('symbol') or meta.get('product_id')}, "
            f"{meta.get('lines')} lines ({meta.get('text_lines', meta.get('other_lines'))} kept as text)"]
     if meta.get('schema') != lob.SCHEMA:
-        out.append('  written before 0.22.0 (before the venue interface); it unpacks, and packing its text again gives the current layout')
+        out.append('  packed in another form, which this version does not read: unpack it with the version that packed it')
     else:
         out += _recording_lines(buf, meta)
     return out + _layout_lines(buf)

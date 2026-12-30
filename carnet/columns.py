@@ -1,2 +1,446 @@
-"""Whole-number column coders shared by the codecs (moved here from kraken.py; unchanged)."""
-from .legacy.kraken import _hb as hb, _unhb as unhb, _enc as enc, _dec as dec, _zz as zz, _uz as uz, _mtf_enc as mtf_enc, _mtf_dec as mtf_dec
+"""Columns of whole numbers as bytes, and back.
+
+`pack_bytes` and `unpack_bytes` store a stretch of bytes. `pack_integers` and
+`unpack_integers` turn whole numbers into bytes first, in one of three ways. The other
+functions change numbers so that they become small, which is what makes them short.
+"""
+
+import struct
+
+import numpy as np
+import zstandard
+
+from . import level_blocks
+
+_LIBRARY = level_blocks.L
+_pointer = level_blocks.p_
+_long = level_blocks.l_
+
+DAMAGED = 'damaged section'
+
+# How `pack_bytes` stored a stretch of bytes. The numbers are in the files.
+AS_THEY_ARE = 0
+HUFFMAN = 2
+ONE_BYTE_REPEATED = 3
+ZSTANDARD = 4
+
+BYTES_HEAD = struct.Struct('<BII')  # how, bytes stored, bytes before
+ZSTANDARD_LEVEL = 19
+FEWEST_FOR_ZSTANDARD = 64  # shorter stretches do not pay for its frame
+MOST_BYTES = 1 << 31
+HUFFMAN_SPARE = 700  # room for the code table
+READ_AHEAD = 64  # the C reader may look so many bytes past the end
+
+# How `pack_integers` stored its numbers. The numbers are in the files.
+SEVEN_BIT_GROUPS = 0
+SPLIT_IN_TWO = 1
+QUARTER_OCTAVES = 2
+
+MOST_LOW_BITS = 20  # the lower part of a number that is split in two
+IN_ONE_BYTE = 255  # a higher part from here on stands in a list of its own
+END_OF_SPLITS = 1 << 62  # larger numbers only go in groups of seven bits
+GROUPS_IN_A_NUMBER = 10  # of seven bits, for 64 bits
+
+RECENT_VALUES = 4096  # as many are remembered by `to_recent_places`
+
+
+def _one(count):
+    """Give 2 to the power of each count."""
+    return np.uint64(1) << np.asarray(count).astype(np.uint64)
+
+
+# ---- bytes
+
+
+def pack_bytes(raw):
+    """Store bytes in the shortest of four ways.
+
+    Parameters
+    ----------
+    raw : bytes-like
+        The bytes.
+
+    Returns
+    -------
+    bytes
+        A head that says which way it was, then the stored bytes.
+    """
+    raw = bytes(raw)
+    how, stored = AS_THEY_ARE, raw
+    if raw:
+        room = np.zeros(2 * len(raw) + HUFFMAN_SPARE, np.uint8)
+        source = np.frombuffer(raw, np.uint8)
+        length = _LIBRARY.huf_enc(_pointer(source), _long(len(raw)), _pointer(room))
+        if length == -1:
+            how, stored = ONE_BYTE_REPEATED, bytes(room[:1])
+        elif 0 < length < len(raw):
+            how, stored = HUFFMAN, room[:length].tobytes()
+    if len(raw) > FEWEST_FOR_ZSTANDARD:
+        # Long runs of the same byte: Huffman needs at least one bit for each.
+        shorter = zstandard.ZstdCompressor(level=ZSTANDARD_LEVEL).compress(raw)
+        if len(shorter) < len(stored):
+            how, stored = ZSTANDARD, shorter
+    return BYTES_HEAD.pack(how, len(stored), len(raw)) + stored
+
+
+def _from_huffman(stored, length):
+    room = np.zeros(length + READ_AHEAD, np.uint8)
+    source = np.frombuffer(stored + bytes(READ_AHEAD), np.uint8)
+    ends = _LIBRARY.huf_dec_n(
+        _pointer(source), _long(len(stored)), _pointer(room), _long(length)
+    )
+    if ends < 0:
+        raise ValueError(DAMAGED)
+    return room[:length].tobytes()
+
+
+def _from_zstandard(stored, length):
+    try:
+        # A damaged frame may claim any size. Look before memory is taken for it.
+        if zstandard.frame_content_size(stored) not in (-1, length):
+            raise ValueError(DAMAGED)
+        reader = zstandard.ZstdDecompressor()
+        return reader.decompress(stored, max_output_size=length)
+    except zstandard.ZstdError:
+        raise ValueError(DAMAGED) from None
+
+
+def unpack_bytes(buffer, at):
+    """Read what `pack_bytes` has stored.
+
+    Parameters
+    ----------
+    buffer : bytes-like
+        Where it stands.
+    at : int
+        Where it begins.
+
+    Returns
+    -------
+    tuple of (bytes, int)
+        The bytes, and the place behind them in the buffer.
+
+    Raises
+    ------
+    ValueError
+        If the bytes are damaged.
+    """
+    how, stored_length, length = BYTES_HEAD.unpack_from(buffer, at)
+    at += BYTES_HEAD.size
+    stored = bytes(buffer[at : at + stored_length])
+    if len(stored) != stored_length or length > MOST_BYTES:
+        raise ValueError(DAMAGED)
+    if how == AS_THEY_ARE:
+        raw = stored
+    elif how == ONE_BYTE_REPEATED:
+        raw = stored[:1] * length
+    elif how == HUFFMAN:
+        raw = _from_huffman(stored, length)
+    elif how == ZSTANDARD:
+        raw = _from_zstandard(stored, length)
+        if len(raw) != length:
+            raise ValueError(DAMAGED)
+    else:
+        raise ValueError(DAMAGED)
+    return raw, at + stored_length
+
+
+# ---- whole numbers in groups of seven bits
+
+
+def _to_groups(numbers):
+    """Write each number seven bits at a time, the low ones first.
+
+    The highest bit of a byte says that more groups follow.
+    """
+    out = bytearray()
+    for number in numbers:
+        while number >= 128:
+            out.append(number & 127 | 128)
+            number >>= 7
+        out.append(number)
+    return bytes(out)
+
+
+def _from_groups(raw, count):
+    """Read `count` numbers from the bytes of `_to_groups`."""
+    groups = np.frombuffer(raw, np.uint8)
+    last = np.flatnonzero(groups < 128)
+    if len(last) != count or (count and last[-1] != len(groups) - 1):
+        raise ValueError(DAMAGED)
+    numbers = np.zeros(count, np.uint64)
+    if not count:
+        return numbers
+    first = np.r_[0, last[:-1] + 1]
+    for place in range(GROUPS_IN_A_NUMBER):
+        at = first + place
+        there = at <= last
+        if not there.any():
+            break
+        group = (groups[at[there]] & 127).astype(np.uint64)
+        numbers[there] |= group << np.uint64(7 * place)
+    return numbers
+
+
+# ---- whole numbers with plain bits
+
+
+def _highest_bit(numbers):
+    """Give the place of the highest bit of each number, which is at least 1."""
+    place = np.floor(np.log2(numbers.astype(np.float64))).astype(np.int64)
+    place = np.clip(place, 0, 63)
+    # A float holds 53 bits, so a large number may have been rounded over a power of 2.
+    place[numbers >> place.astype(np.uint64) == 0] -= 1
+    place = np.clip(place, 0, 63)
+    too_low = (place < 63) & (numbers >> (place + 1).astype(np.uint64) > 0)
+    place[too_low] += 1
+    return place
+
+
+def _pack_bits(numbers, widths):
+    """Write each number with as many bits as its width, low bit first."""
+    begins = np.cumsum(widths) - widths
+    total = 0
+    if len(widths):
+        total = int(begins[-1] + widths[-1])
+    words = np.zeros(total // 64 + 2, np.uint64)
+    word, bit = begins >> 6, (begins & 63).astype(np.uint64)
+    some = widths > 0
+    np.bitwise_or.at(words, word[some], numbers[some] << bit[some])
+    over = some & (bit > 0)  # the rest of these may stand in the next word
+    rest = numbers[over] >> (np.uint64(64) - bit[over])
+    np.bitwise_or.at(words, word[over] + 1, rest)
+    return words.astype('<u8').tobytes()[: (total + 7) // 8], total
+
+
+def _unpack_bits(raw, widths, total):
+    """Read the numbers of `_pack_bits`."""
+    padding = bytes(16 + -len(raw) % 8)
+    words = np.frombuffer(raw + padding, '<u8')
+    begins = np.cumsum(widths) - widths
+    if len(widths) and int(begins[-1] + widths[-1]) != total:
+        raise ValueError(DAMAGED)
+    word, bit = begins >> 6, (begins & 63).astype(np.uint64)
+    numbers = words[word] >> bit
+    over = bit > 0
+    numbers[over] |= words[word[over] + 1] << (np.uint64(64) - bit[over])
+    return numbers & (_one(widths) - np.uint64(1))
+
+
+# ---- the three ways to store whole numbers
+
+
+def _in_quarter_octaves(numbers):
+    """Store which quarter between two powers of 2 a number is in, then its other bits.
+
+    With 1 added, a number from 8 on is 4, 5, 6 or 7 times a power of 2, and a rest.
+    """
+    more = numbers + np.uint64(1)
+    octave = _highest_bit(more)
+    widths = np.maximum(octave - 2, 0)
+    quarter = np.where(
+        octave >= 2,
+        more >> widths.astype(np.uint64) & np.uint64(3),
+        more - _one(octave),
+    ).astype(np.int64)
+    rests, total = _pack_bits(more & (_one(widths) - np.uint64(1)), widths)
+    places = (4 * octave + quarter).astype(np.uint8).tobytes()
+    return pack_bytes(places) + struct.pack('<Q', total) + rests
+
+
+def _from_quarter_octaves(buffer, at, count):
+    raw, at = unpack_bytes(buffer, at)
+    total = struct.unpack_from('<Q', buffer, at)[0]
+    at += 8
+    end = at + (total + 7) // 8
+    if len(raw) != count or end > len(buffer):
+        raise ValueError(DAMAGED)
+    places = np.frombuffer(raw, np.uint8).astype(np.int64)
+    octave, quarter = places >> 2, (places & 3).astype(np.uint64)
+    if (octave > 61).any():
+        raise ValueError(DAMAGED)
+    widths = np.maximum(octave - 2, 0)
+    rests = _unpack_bits(bytes(buffer[at:end]), widths, total)
+    large = (np.uint64(4) + quarter) << widths.astype(np.uint64) | rests
+    more = np.where(octave >= 2, large, _one(octave) + quarter)
+    return more - np.uint64(1), end
+
+
+def _split_in_two(numbers):
+    """Store the lower bits of each number as they are and pack the rest."""
+    low_bits = MOST_LOW_BITS
+    if int(numbers.max()) < END_OF_SPLITS:
+        best = level_blocks.block_times.cheapest_split(numbers.astype(np.int64))
+        low_bits = best.low_bits
+    low = np.ascontiguousarray(numbers & np.uint64((1 << low_bits) - 1))
+    room = np.zeros(8 * len(numbers) + READ_AHEAD, np.uint8)
+    length = _LIBRARY.packw(
+        _pointer(low), _long(len(numbers)), low_bits, _pointer(room)
+    )
+    high = numbers >> np.uint64(low_bits)
+    in_a_byte = np.minimum(high, IN_ONE_BYTE).astype(np.uint8).tobytes()
+    larger = _to_groups(high[high >= IN_ONE_BYTE].tolist())
+    head = struct.pack('<BI', low_bits, length)
+    lows = room[:length].tobytes()
+    return head + pack_bytes(in_a_byte) + pack_bytes(larger) + lows
+
+
+def _from_two_parts(buffer, at, count):
+    low_bits, length = struct.unpack_from('<BI', buffer, at)
+    at += 5
+    in_a_byte, at = unpack_bytes(buffer, at)
+    larger, at = unpack_bytes(buffer, at)
+    if len(in_a_byte) != count or low_bits > MOST_LOW_BITS:
+        raise ValueError(DAMAGED)
+    high = np.frombuffer(in_a_byte, np.uint8).astype(np.uint64)
+    is_larger = high >= IN_ONE_BYTE
+    high[is_larger] = _from_groups(larger, int(is_larger.sum()))
+    raw = bytes(buffer[at : at + length]) + bytes(8)
+    lows = np.frombuffer(raw, np.uint8).astype(np.uint64)
+    begins = np.arange(count, dtype=np.int64) * low_bits
+    byte = begins >> 3
+    if count and byte[-1] + 3 >= len(lows):
+        raise ValueError(DAMAGED)
+    four_bytes = np.zeros(count, np.uint64)
+    for i in range(4):
+        four_bytes |= lows[byte + i] << np.uint64(8 * i)
+    low = four_bytes >> (begins & 7).astype(np.uint64)
+    low &= np.uint64((1 << low_bits) - 1)
+    return high << np.uint64(low_bits) | low, at + length
+
+
+def pack_integers(numbers):
+    """Store whole numbers that are not negative in the shortest of three ways.
+
+    Parameters
+    ----------
+    numbers : array_like of int
+        The numbers, below 2**64.
+
+    Returns
+    -------
+    bytes
+        How many there are, which way it was, and the stored numbers.
+    """
+    numbers = np.ascontiguousarray(numbers, np.uint64)
+    count = struct.pack('<I', len(numbers))
+    groups = pack_bytes(_to_groups(numbers.tolist()))
+    shortest = bytes([SEVEN_BIT_GROUPS]) + groups
+    if not len(numbers):
+        return count + shortest
+    if int(numbers.max()) < END_OF_SPLITS:
+        quarters = bytes([QUARTER_OCTAVES]) + _in_quarter_octaves(numbers)
+        shortest = min(shortest, quarters, key=len)
+    split = bytes([SPLIT_IN_TWO]) + _split_in_two(numbers)
+    return count + min(shortest, split, key=len)
+
+
+def unpack_integers(buffer, at):
+    """Read what `pack_integers` has stored.
+
+    Parameters
+    ----------
+    buffer : bytes-like
+        Where it stands.
+    at : int
+        Where it begins.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray of uint64, int)
+        The numbers, and the place behind them in the buffer.
+
+    Raises
+    ------
+    ValueError
+        If the bytes are damaged.
+    """
+    count, how = struct.unpack_from('<IB', buffer, at)
+    at += 5
+    if how == SEVEN_BIT_GROUPS:
+        raw, at = unpack_bytes(buffer, at)
+        return _from_groups(raw, count), at
+    if how == QUARTER_OCTAVES:
+        return _from_quarter_octaves(buffer, at, count)
+    if how == SPLIT_IN_TWO:
+        return _from_two_parts(buffer, at, count)
+    raise ValueError(DAMAGED)
+
+
+# ---- numbers made small
+
+
+def to_zigzag(numbers):
+    """Turn 0, -1, 1, -2, 2 into 0, 1, 2, 3, 4, so that small ones stay small."""
+    numbers = np.asarray(numbers, np.int64)
+    return numbers << 1 ^ numbers >> 63
+
+
+def from_zigzag(numbers):
+    """Undo `to_zigzag`, for an array of uint64."""
+    half = (numbers >> np.uint64(1)).astype(np.int64)
+    return half ^ -(numbers & np.uint64(1)).astype(np.int64)
+
+
+def to_recent_places(values):
+    """Replace each value by its place in the list of the values seen last.
+
+    Parameters
+    ----------
+    values : iterable of int
+        The values.
+
+    Returns
+    -------
+    tuple of (list of int, list of int)
+        For each value 0 if it is new, else 1 + its place, and then the new ones.
+    """
+    recent, places, new = [], [], []
+    for value in values:
+        try:
+            place = recent.index(value)
+            places.append(place + 1)
+            del recent[place]
+        except ValueError:
+            places.append(0)
+            new.append(value)
+            del recent[RECENT_VALUES - 1 :]
+        recent.insert(0, value)
+    return places, new
+
+
+def from_recent_places(places, new):
+    """Undo `to_recent_places`.
+
+    Parameters
+    ----------
+    places, new : sequence of int
+        What it returned.
+
+    Returns
+    -------
+    list of int
+        The values.
+
+    Raises
+    ------
+    ValueError
+        If a place is not in the list, or the number of new values is wrong.
+    """
+    recent, values = [], []
+    waiting = iter(new)
+    for place in places:
+        if place > len(recent):
+            raise ValueError(DAMAGED)
+        if place:
+            value = recent.pop(place - 1)
+        else:
+            value = next(waiting, None)
+            if value is None:
+                raise ValueError(DAMAGED)
+            del recent[RECENT_VALUES - 1 :]
+        recent.insert(0, value)
+        values.append(value)
+    if next(waiting, None) is not None:
+        raise ValueError(DAMAGED)
+    return values

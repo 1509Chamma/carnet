@@ -21,7 +21,7 @@ import inspect, json, struct, warnings
 import numpy as np
 from . import level_blocks, snapshots
 from ._whole_file import write_whole_file
-from .columns import enc, dec
+from .columns import pack_integers as enc, unpack_integers as dec
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
 ITCH = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
@@ -185,7 +185,9 @@ def _from_ints(q, d, kind, dtype):
         return q.view(np.float64).astype(dtype)
     if kind == AS_DECIMALS:
         return (q / 10.0 ** d).astype(dtype)
-    return q.astype(dtype, copy=False)
+    if kind == AS_INTEGERS:
+        return q.astype(dtype, copy=False)
+    raise ValueError(f'this file stores a column as {kind!r}, which needs a newer version of carnet')
 
 
 def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np.uint64)
@@ -359,7 +361,7 @@ def _read_levels(buf, meta, want=None, secs=None, win=None, message_numbers=None
     for name in ('price', 'size'):      # stored as whole numbers of a unit, such as 25 cents
         if name in need:
             units = decoded[name].astype(np.int64, copy=False); unit = meta[name + '_unit']; decimals = meta[name + '_decimals']
-            out[name] = _from_ints(units * unit if unit != 1 else units, decimals, 'dec' if decimals else 'int', dtypes[name])
+            out[name] = _from_ints(units * unit if unit != 1 else units, decimals, AS_DECIMALS if decimals else AS_INTEGERS, dtypes[name])
     if win: out['_msgs'] = len(rows_in_message)
     return out
 

@@ -50,9 +50,10 @@ def inverse_cols(head, s):
         raise ValueError('damaged streams')
     return out
 
-# ---- fast whole-number stream decoder: same format as carnet.columns.dec, the hot loops in C
+# ---- fast whole-number stream decoder: same format as carnet.columns.unpack_integers, the hot loops in C
 import numpy as _np
-from ..legacy import kraken as _k
+from .. import level_blocks as _level_blocks
+from ..columns import unpack_bytes as _unpack_bytes, unpack_integers as _unpack_integers
 L.ws_unvar.restype = ct.c_int64; L.ws_bins.restype = ct.c_int64; L.ws_shift.restype = ct.c_int64
 # declared argument types let the calls take plain integer addresses (arr.ctypes.data), far cheaper than building pointer objects;
 # on a 106-event file the read was mostly this glue (about 0.28 ms)
@@ -65,25 +66,25 @@ def dec(b, o):
 def _dec(b, o):
     n = struct.unpack_from('<I', b, o)[0]; mode = b[o + 4]
     if mode == 0:
-        raw, o2 = _k._unhb(b, o + 5)
+        raw, o2 = _unpack_bytes(b, o + 5)
         if n > len(raw): raise ValueError('damaged section')          # every value takes at least one byte
         out = _np.empty(n, _np.uint64); a = _np.frombuffer(raw, _np.uint8)
         if L.ws_unvar(a.ctypes.data, len(a), n, out.ctypes.data) < 0: raise ValueError('damaged section')
         return out, o2
     if mode == 2:
-        sy, o2 = _k._unhb(b, o + 5); tot = struct.unpack_from('<Q', b, o2)[0]; o2 += 8; nbyte = (tot + 7) // 8
+        sy, o2 = _unpack_bytes(b, o + 5); tot = struct.unpack_from('<Q', b, o2)[0]; o2 += 8; nbyte = (tot + 7) // 8
         if len(sy) != n or o2 + nbyte > len(b): raise ValueError('damaged section')
         s = _np.frombuffer(sy, _np.uint8); bits = _np.frombuffer(bytes(b[o2:o2 + nbyte]) + bytes(16), _np.uint8); out = _np.empty(n, _np.uint64)
         if L.ws_bins(s.ctypes.data, n, bits.ctypes.data, nbyte, tot, out.ctypes.data) < 0: raise ValueError('damaged section')
         return out, o2 + nbyte
     if mode == 1:
-        sft, rn = struct.unpack_from('<BI', b, o + 5); o2 = o + 10; sym, o2 = _k._unhb(b, o2); er, o2 = _k._unhb(b, o2)
+        sft, rn = struct.unpack_from('<BI', b, o + 5); o2 = o + 10; sym, o2 = _unpack_bytes(b, o2); er, o2 = _unpack_bytes(b, o2)
         low = _np.frombuffer(bytes(b[o2:o2 + rn]) + bytes(8), _np.uint8); o2 += rn
         if len(sym) != n or sft > 20: raise ValueError('damaged section')
         hs = _np.frombuffer(sym, _np.uint8); ea = _np.frombuffer(er, _np.uint8); out = _np.empty(n, _np.uint64)
         if L.ws_shift(hs.ctypes.data, n, ea.ctypes.data, len(ea), low.ctypes.data, len(low), sft, out.ctypes.data) < 0: raise ValueError('damaged section')
         return out, o2
-    return _k._dec(b, o)
+    return _unpack_integers(b, o)
 
 
 # ---- one C call for a whole section written with the package's own stream coder (version 1 layout)
@@ -101,7 +102,7 @@ def _zd(src, slen, dst, rw):
         ct.memmove(dst, raw, rw); return rw
     except Exception: return -1
 _ZDP = ct.cast(_zd, ct.c_void_p).value
-_HUF = ct.cast(_k.L.huf_dec_n, ct.c_void_p).value
+_HUF = ct.cast(_level_blocks.L.huf_dec_n, ct.c_void_p).value
 def read_v1(payload, n):
     """{column: array} for the section, or None where a piece is zstd-compressed (the caller then uses dec() per stream).
     Raises ValueError for a damaged section, as the Python path does."""
@@ -127,7 +128,7 @@ _COLS = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
 
 def checkpoint(head, s):
     """bytes of the checkpoint at the middle event, or b'' (short tables)"""
-    from ..columns import enc
+    from ..columns import pack_integers as enc
     n = head['n']
     if n < CK_MIN: return b''
     i0 = n // 2; bufs = [np.ascontiguousarray(s[k], np.uint64) for k in STREAMS]

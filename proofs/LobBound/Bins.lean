@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # Quarter-octave bins round trip
 
-Model of the mode-2 branch of `_enc` / `_dec` in `legacy/kraken.py`. A value `v` is
+Model of the mode-2 branch of `pack_integers` / `unpack_integers` in `carnet/columns.py`. A value `v` is
 shifted to `u = v + 1 ≥ 1`. With `b = ⌊log₂ u⌋` (the bit length minus one), the two bits
 just below the leading one pick one of four bins in the octave `[2^b, 2^(b+1))`; the
 symbol `4*b + sub` is Huffman coded and the remaining `nraw = b - 2` low bits are stored raw.

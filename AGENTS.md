@@ -5,17 +5,15 @@ Much of Carnet is written by AI agents under human review. These notes keep that
 - **Rules first.** Follow `docs/ENGINEERING.md`: Conventional Commit messages (checked by `tools/check_commit_msg.py`), one change
   per branch named `<type>/<description>`, package changes only through pull requests, and the definition of done.
 - **Readable first.** `docs/CODE_STYLE.md` is binding, with `carnet/block_times.py` as the model. Dense code is not finished code.
-- **Two tracks.** Research (ideas, measurements, proofs) lives in `bench/proto/` and `bench/results/` and may land on `main`
-  directly as `research:` commits; it never changes the package. Engineering changes the package, on a branch, and needs a pull
-  request with evidence.
+- **Two tracks.** Research (ideas, experiments, their logs) is kept outside this repository. Engineering changes the package, on a
+  branch, and needs a pull request with evidence.
 - **Never misread a file.** Changes to what is written need a new name for the layout, the block or the kind of column, so that a version
   refuses what it does not know (it skips sections that it does not know), and `docs/SPEC.md`. Before 1.0 the reader for an old form may go, but only where the maintainer has decided it (decision 0011).
-- **Numbers need a source.** Sizes and speeds come from scripts under `bench/` with the method in `bench/DESIGN.md`. Timing needs
+- **Numbers need a source.** Sizes and speeds come from `python -m carnet.benchmarks`, with the command. Timing needs
   a quiet machine: if other agents share it, measure sizes and correctness only and leave timing to the one agent that owns the
   machine. Record negative results as carefully as positive ones.
 - **Gates before a pull request:** `python -m pytest -q --pyargs carnet.tests` in a clean install with `.[pandas,itch]`,
   `ruff check carnet tools`, `ruff format --check carnet tools`, `python tools/fuzz_files.py --rounds 300` (and `--reseal`), and AddressSanitizer runs for C changes.
-- **Wording.** Plain English in docs and comments; no internal session or round numbers anywhere in the repository except result
-  file names under `bench/`.
+- **Wording.** Plain English in docs and comments; no internal session or round numbers anywhere in the repository.
 - **Never** push to `main` past review once the project leaves scaffolding, publish anything, or make the repository public
   without the maintainer's explicit yes.

@@ -17,9 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from ..columns import enc
+from ..columns import pack_integers as enc
 from . import ordc
-from .ordc import dec      # the same format as columns.dec, with the loops in C
+from .ordc import dec      # the same format as columns.unpack_integers, with the loops in C
 
 PAGE_EVENTS = 1 << 14             # a page holds the values of 2^14 events (bench/results/r87_random_access.txt: free inside the chunk grid)
 CHUNK_EVENTS = 1 << 18            # Pcodec fits its bins once per chunk; finer chunks cost up to 0.5 bits/event on deep books

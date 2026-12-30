@@ -2,7 +2,7 @@
 
 Everything is little-endian. "Bit stream" means bits appended from the least significant bit of each byte upward; a value of w bits
 occupies w consecutive bit positions, low bit first. The reference code is carnet/level_blocks.c (reader `carnet_scan`, writer `enc6`) and carnet/level_blocks.py.
-This layout changed often during development (see bench/HISTORY.md). Until version 1.0 a new version of the package may not read files written by an older one. A change always means a new version tag, never a new meaning for an old one, so a reader refuses what it does not know (see USAGE.md, which files read with which version).
+This layout changed often during development. Until version 1.0 a new version of the package may not read files written by an older one. A change always means a new version tag, never a new meaning for an old one, so a reader refuses what it does not know (see USAGE.md, which files read with which version).
 
 ## 1. What is stored
 A sequence of **messages**. Each message has a receive time (ns), an exchange time (us), and a list of **rows**: side, price (whole
@@ -147,23 +147,15 @@ then acc = acc * radix + r, rad = rad * radix. A final write flushes the last on
 ## 10b. Sections XTR1, META and LIN1 (whole recordings)
 XTR1, extra whole-number columns: u16 count, then per column u8 name length and the name (UTF-8), then per column the layout of
 one HBT1 column (u32 n, then { u8 kind, u32 stored, u32 raw } and the body: zigzag differences in 7-bit groups).
-META: a JSON object (UTF-8). bybit.py writes venue, topic, symbol, price_decimals, size_decimals, price_unit, size_unit, lines,
-other_lines; a price in the text is price * price_unit with price_decimals decimals, a size likewise.
+META: a JSON object (UTF-8), see section 10d. A price in the text is price * price_unit with price_decimals decimals, a size likewise.
 LIN1, lines kept as text: u32 length of the positions column, the positions column (layout as above: the line number of each kept
 line in the recording), then one Zstandard frame holding those lines back to back.
-With these three, bybit.unpack() rebuilds a Bybit orderbook recording byte for byte; bybit.pack() checks that before it returns.
-coinbase.py does the same for Coinbase level2 recordings: META holds venue, product_id, price_decimals, size_decimals, lines,
-other_lines; XTR1 holds one column, heartbeat_line (the line number of each heartbeat); the heartbeats are in HBT1 and the
-listing order of every side in ORD1. A line is an update line, a heartbeat line or a kept line, told apart by line number.
 
-## 10c. Sections KL32 and KLB1 (Kraken level3, kraken.py)
-A Kraken level3 file has no blocks ("OBF6", u32 0, the index checksum) and the sections KL32 (KL31 in early files, which
-lack the qty_ref column and are still read), optionally KLB1, META and LIN1. Quantities are given through a move-to-front list of
-the last 4,096 distinct ones: qty_ref is 0 for a new quantity (then the next value of qty) or 1 + its place in the list.
-A column is coded in one of three ways, whichever is smallest: 7-bit groups then Huffman; high part Huffman and low bits raw; or
-quarter-octave bins (as in section 6) Huffman coded with the bits below the bin packed raw, low bit first.
-This section is described by the code (kraken.py, about 250 lines of Python) rather than here: it is new and its
-column coders are placeholders (7-bit groups with Huffman or Zstandard, or a Huffman-coded high part with packed low bits).
+## 10c. The events of a per-order recording
+The columns of section ORD2 (10d) are whole numbers, coded by carnet/columns.py in one of three ways, whichever is smallest: 7-bit
+groups, then Huffman or Zstandard; the higher part of each number so coded and the lower bits raw; or quarter-octave bins (as in
+section 6) Huffman coded, with the bits below the bin packed raw, low bit first. Quantities are given through a list of the last
+4,096 distinct ones, the latest first: qty_ref is 0 for a new quantity (then the next value of qty) or 1 + its place in the list.
 The rules that matter for another implementation: the event code byte is kind (0 add, 1 delete, 2 modify, 3 snapshot entry)
 + 4 if the id was seen before + 8 if the price equals the known one + 16 if the quantity does + 32 * (0 timestamp equals the
 message's, 1 equals the order's known timestamp, 2 stored); a known id is given as the number of events since it was last seen;

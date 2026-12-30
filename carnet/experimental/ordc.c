@@ -330,7 +330,7 @@ LP_EXPORT int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const
     return seg_core(n, g, first, S, cnt, &c, 0, 0, n, NULL, NULL, NULL);
 }
 
-/* ---- whole-number stream decoders (the formats written by carnet.columns.enc; see carnet/legacy/kraken.py _enc/_dec) */
+/* ---- whole-number stream decoders (the formats written by pack_integers in carnet/columns.py) */
 /* mode 0: n values as 7-bit groups, low group first, high bit set on every byte but a value's last */
 LP_EXPORT int64_t ws_unvar(const uint8_t *a, int64_t len, int64_t n, uint64_t *out) {
     int64_t i = 0, k = 0;
@@ -382,7 +382,7 @@ LP_EXPORT int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int6
 }
 
 /* ---- one call for a whole per-order section written with the package's own stream coder (version 1 layout, small tables).
-   Same parsing and the same checks as carnet/frames.py _read_itch + ordc.dec + legacy/kraken.py _unhb, then the replay straight into
+   Same parsing and the same checks as carnet/frames.py _read_itch + ordc.dec + carnet/columns.py unpack_bytes, then the replay straight into
    the caller's seven columns. Returns 0 on success, -1 for a damaged section, -2 where a piece is zstd-compressed or of a kind this
    path does not handle (the caller then takes the Python path, which gives the same values). hd is the Huffman decoder of liblevel_blocks
    (huf_dec_n: src must have 64 readable bytes after slen). */

@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # Move-to-front round trip
 
-Model of `_mtf_enc` / `_mtf_dec` in `legacy/kraken.py`. A recency list `lst` holds recently
+Model of `to_recent_places` / `from_recent_places` in `carnet/columns.py`. A recency list `lst` holds recently
 seen distinct values, most recent first. For each value `x`:
 * if `x` is in `lst` at index `i`, emit reference `i + 1` and remove it from there;
 * otherwise emit reference `0`, append `x` to the miss list and cut `lst` to its first
