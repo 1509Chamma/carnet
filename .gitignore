@@ -10,7 +10,6 @@ __pycache__/
 # local environments and data
 .venv/
 venv/
-bench/data/
 *.carnet
 *.obf6
 !carnet/tests/*.obf6

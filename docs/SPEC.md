@@ -261,7 +261,7 @@ checkpoint, the first from 0) of the time of event (j+1)K - 1, of the running re
 number of live orders; the body's byte length; in version 2 only, the checkpoint's kind (0 full, 1 delta); then for each listed
 side the zigzag differences of the last add price on that side (0 if none yet). Every other side's last price is 0. The stream
 positions are those of the seek table at page (j+1)K / P. The writer picks K from the book's mean number of live orders at page
-boundaries: 2^15 events below 1,000, 2^16 below 16,000, else 2^17 (bench/results/r87_random_access.txt).
+boundaries: 2^15 events below 1,000, 2^16 below 16,000, else 2^17.
 
 A body is made of columns, each a u32 byte length and a Pcodec standalone blob of i64 values (level 8; no bytes if the column has
 no values). Columns of orders always come in threes, in arrival order: the references as zigzag gaps from the previous one, the
@@ -283,8 +283,7 @@ shares, and the prices in price units as zigzag gaps (the first price from 0).
   orders must number exactly the table's live count, and shares must stay within a signed 32-bit word.
 
 In version 2, checkpoint 0 is full. The writer stores a delta when the state has the form above (the replay always gives it) and
-a full checkpoint at least every 32 checkpoints, so rebuilding one decodes a full body and at most 31 deltas
-(bench/results/r93_orders_delta.txt); a reader must not rely on that bound, only on checkpoint 0 being full. Readers know
+a full checkpoint at least every 32 checkpoints, so rebuilding one decodes a full body and at most 31 deltas; a reader must not rely on that bound, only on checkpoint 0 being full. Readers know
 versions 1 and 2 and must name any other version in their error.
 
 To read events [i, j): take the last checkpoint at or before i (or the empty book at event 0; a delta is rebuilt from the last

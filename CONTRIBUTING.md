@@ -59,7 +59,7 @@ mkdocs build --strict                       # what CI runs: any warning, such as
 
 ## Benchmarks
 
-Speed and size claims must come from the benchmark harness, with held-out data and the rules in `bench/DESIGN.md` (repeated runs, confidence intervals, cold and hot reads reported separately, every rival format at its own best settings). Please don't add numbers to the README that the harness did not produce.
+Speed and size claims must come from `python -m carnet.benchmarks`, with the command next to them, so that anyone can repeat them. Say so where a number cannot be repeated, for example because the data is not public.
 
 ## Pull requests
 

@@ -39,7 +39,7 @@ out most of what a general format has to store. Carnet aims to be:
 - **compact:** close to the information-theoretic limit for this data, so the same disk holds about twice as much history as
   it would in Parquet;
 - **exact:** every update is kept, nothing is rounded, sampled or dropped, and every file is read back and checked as it is written;
-- **fast enough for daily use:** reading back is about as fast as the fastest compressed formats;
+- **fast enough for daily use:** a whole trading day of a busy stock loads in well under a second;
 - **open:** MIT-licensed, with a written specification, machine-checked proofs of its lower bounds and a benchmark anyone can rerun.
 
 ## A short introduction to limit order books
@@ -78,39 +78,38 @@ several cores at once. `docs/SPEC.md` describes every byte.
 
 ## How it compares
 
-One thread, data already in memory, the benchmark's development data. Lower is better throughout.
+The size of each format's file, in bits a row. Lower is better.
 
-| Format | Price levels, bits/row | Orders, bits/event | Price levels, read ns/row | Orders, read ns/event |
-|---|---|---|---|---|
-| **Carnet** | **18.7** | **31.1** | 8.2 | 32.6 |
-| Pcodec | 24.8 | 42.9 | 8.7 | 24.7 |
-| Parquet (zstd) | 35.4 | 62.0 | 25.9 | 64.2 |
-| Arrow IPC (lz4) | 52.9 | 107.9 | 7.3 | 13.3 |
+| Format | Orders, Nasdaq QQQ | Orders, Nasdaq AA | Price levels, made up |
+|---|---:|---:|---:|
+| **Carnet** | **31.1** | **32.3** | **24.8** |
+| Pcodec | 43.5 | 46.4 | 28.9 |
+| Parquet, zstd | 62.0 | 69.8 | 67.9 |
+| Parquet, as pandas writes it | 100.5 | 107.9 | 92.4 |
+| Arrow, lz4 | 107.9 | 110.2 | 102.7 |
 
-Price levels: Coinbase ETH-USD, one hour. Orders: Nasdaq QQQ, one full trading day of ITCH (30 January 2019).
+The orders are one public trading day, 30 January 2019. The Parquet files that pandas writes for them are **more than three times as
+large** as Carnet's, and with zstd they are about twice as large. The price levels come with the package and are made by a program, so
+they only show that the benchmark works. On an hour of real Coinbase ETH-USD updates we measured 18.7 bits a row for Carnet, 24.8 for
+Pcodec and 35.4 for Parquet with zstd. We cannot share that recording, so please try your own.
 
-On these files Carnet is **47% smaller than Parquet** for price levels and **50% smaller** for orders, 65 to 71% smaller than Arrow
-and 25 to 28% smaller than Pcodec. In storage terms, recordings that fill 1 TB as Parquet fill about 0.5 TB as Carnet. Price levels
-read faster than with Parquet or Pcodec; Arrow reads fastest, with files about three times the size. Two specialised tools come
-close on size: Aura is 1 to 3% smaller on Bybit price levels (Carnet is 4 to 7% smaller on Coinbase), and itchpress is 1 to 3%
-smaller on the busiest ITCH stocks. Writing is slower than with Arrow or Parquet. `bench/SCOREBOARD.md` keeps the full, current
-comparison, including where others win.
+Other formats win in places. Arrow and Pcodec read and write these orders faster. On price levels made from Nasdaq
+orders, a Parquet file with settings tuned for each column is 10 to 12% smaller than Carnet's, and the research format Aura is about a
+third smaller. A new layout for that case is in development.
 
 ## The benchmark
 
 A format is only as good as the test it was measured on, so the benchmark is part of the project:
 
-- **Data.** Public Nasdaq TotalView-ITCH sample days (the busiest stock, then one stock from each tenth of the market by activity)
-  and recorded Coinbase, Bybit and Kraken price-level feeds. Data is split into a development set, used while building, and a
-  held-out set opened only once the format is frozen, so the results are not tuned to the test.
-- **Measures.** Size; read and write time; peak memory; reading a cold file from disk or over a slow link; small files; the
-  worst case as well as the median.
-- **Method.** Every format runs on the same tables in separate processes, timed in rotation rather than one after another, with
-  repeated runs, medians, tails and confidence intervals, so a difference is only reported when it is larger than the noise.
+- **Data.** A public Nasdaq TotalView-ITCH day (the busiest stock, then one stock from each tenth of the market by activity), a small
+  sample that ships with the package, or your own tables. Other days and venues are kept aside and will only be opened to test the
+  finished format, so that it is not tuned to its own test.
+- **Measures.** Size, write and read time, and peak memory. Every value has to come back exactly.
+- **Method.** Every format writes and reads the same tables in turn, several times, and the median and the worst time are reported.
 
 Anyone can run the same benchmark on their own format: write a reader and a writer, and `python -m carnet.benchmarks` measures
 it against Carnet, Parquet, Arrow and Pcodec on a shipped sample or on the public Nasdaq ITCH day. `docs/BENCHMARKS.md` explains
-how; `bench/README.md` covers the full research benchmark behind the numbers above.
+how, and `docs/benchmark-results.md` has the commands behind the table above.
 
 ## Status
 
@@ -135,8 +134,8 @@ The lower bounds behind the format are proved in Lean 4 (`proofs/`), and several
 ## How this was built
 
 Carnet was developed mostly by AI. Claude (Anthropic) wrote most of the code, ran the experiments and literature searches and
-drafted the proofs; people set the goals and constraints and made and reviewed the design decisions. Every number here comes from
-a script in `bench/` that you can rerun, every proof is checked by Lean, and every release is tested and fuzzed. Treat it as you
+drafted the proofs; people set the goals and constraints and made and reviewed the design decisions. The table above comes from
+the benchmark in the package, every proof is checked by Lean, and every release is tested and fuzzed. Treat it as you
 would any young open-source project: check it on your own data before trusting it with anything you cannot recreate.
 
 ## Contributing, citing and licence

@@ -22,6 +22,6 @@ reader needs them to recognise the files that people already have. The old sampl
 The module `obf6` is now `level_blocks`, after what it does, and the C functions it calls start with `carnet_`. The short prefix `lp_`
 and `LP_` inside the C code stays until the C interface is written.
 
-Results and prototypes under `bench/` that were made before the change say lobpack or obf. They are records and are not edited.
+Results and prototypes that were made before the change say lobpack or obf. They are records and are not edited.
 
 Other things are called Carnet too, among them a card network in Mexico and a notes app. In a search, "carnet order book" finds this one.

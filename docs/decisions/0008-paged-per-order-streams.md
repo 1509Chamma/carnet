@@ -5,7 +5,7 @@
 ## Context
 Decision 0004 stores each order reference as a rank among the live orders, so decoding a per-order file is a replay of the book
 from its first event. Reading one minute of QQQ meant decoding and replaying all 3.4 million events. Measurements on the Nasdaq
-ITCH day of 30 January 2019 (`bench/results/r80_checkpoint_spacing.txt`, `bench/results/r87_random_access.txt`) showed that
+ITCH day of 30 January 2019 showed that
 cutting each stream into pages costs nothing inside a fixed grid of Pcodec chunks, that a replay checkpoint costs about 34 bits
 per live order, and that the best checkpoint spacing grows with the depth of the book.
 

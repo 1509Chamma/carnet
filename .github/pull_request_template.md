@@ -5,7 +5,7 @@
 ## Why
 
 ## Evidence
-<!-- Tests added or updated. For perf: the paired benchmark run (file under bench/results/) and the gain against the noise. -->
+<!-- Tests added or updated. For perf: what you ran, on which data, and the gain next to the noise between runs. -->
 
 ## On disk
 <!-- "Nothing" or: what is written differently, the new version tag, and the reader for older files (docs/SPEC.md updated). -->
