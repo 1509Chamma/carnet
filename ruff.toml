@@ -16,8 +16,6 @@ convention = "numpy"
 [lint.per-file-ignores]
 # Exceptions that stay
 "carnet/__init__.py" = ["F401", "E501", "D", "I"]   # the public API is re-exported here
-"carnet/columns.py" = ["F401", "E501", "I"]    # re-exports the column coders
-"carnet/legacy/*" = ["F841"]      # frozen readers for old files
 "**/tests/*" = ["D"]               # the name of a test says what it checks
 "tools/performance/test_*" = ["D"]
 
@@ -37,10 +35,6 @@ convention = "numpy"
 "carnet/experimental/ordc_spec.py" = ["E70", "E501", "E731", "C901", "D", "I"]
 "carnet/fileinfo.py" = ["E70", "E501", "D"]
 "carnet/frames.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
-"carnet/legacy/bybit.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"carnet/legacy/coinbase.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"carnet/legacy/kraken.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
-"carnet/legacy/kraken_r65.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
 "carnet/lob.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
 "carnet/level_blocks.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
 "carnet/snapshots.py" = ["E70", "E501", "E731", "N", "D"]
@@ -70,17 +64,12 @@ exclude = [
     "carnet/benchmarks/data.py",
     "carnet/benchmarks/formats.py",
     "carnet/benchmarks/runner.py",
-    "carnet/columns.py",
     "carnet/convert.py",
     "carnet/experimental/ordc.py",
     "carnet/experimental/ordc_seek.py",
     "carnet/experimental/ordc_spec.py",
     "carnet/fileinfo.py",
     "carnet/frames.py",
-    "carnet/legacy/bybit.py",
-    "carnet/legacy/coinbase.py",
-    "carnet/legacy/kraken.py",
-    "carnet/legacy/kraken_r65.py",
     "carnet/lob.py",
     "carnet/level_blocks.py",
     "carnet/snapshots.py",

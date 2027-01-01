@@ -330,7 +330,7 @@ LP_EXPORT int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const
     return seg_core(n, g, first, S, cnt, &c, 0, 0, n, NULL, NULL, NULL);
 }
 
-/* ---- whole-number stream decoders (the formats written by carnet.columns.enc; see carnet/legacy/kraken.py _enc/_dec) */
+/* ---- whole-number stream decoders (the formats written by pack_integers in carnet/columns.py) */
 /* mode 0: n values as 7-bit groups, low group first, high bit set on every byte but a value's last */
 LP_EXPORT int64_t ws_unvar(const uint8_t *a, int64_t len, int64_t n, uint64_t *out) {
     int64_t i = 0, k = 0;
@@ -382,23 +382,35 @@ LP_EXPORT int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int6
 }
 
 /* ---- one call for a whole per-order section written with the package's own stream coder (version 1 layout, small tables).
-   Same parsing and the same checks as carnet/frames.py _read_itch + ordc.dec + legacy/kraken.py _unhb, then the replay straight into
+   Same parsing and the same checks as carnet/frames.py _read_itch + ordc.dec + carnet/columns.py unpack_bytes, then the replay straight into
    the caller's seven columns. Returns 0 on success, -1 for a damaged section, -2 where a piece is zstd-compressed or of a kind this
    path does not handle (the caller then takes the Python path, which gives the same values). hd is the Huffman decoder of liblevel_blocks
    (huf_dec_n: src must have 64 readable bytes after slen). */
 typedef int64_t (*hufdec_t)(const uint8_t *, int64_t, uint8_t *, int64_t);
 static hufdec_t ZD;      /* zstd pieces: the caller's decoder (Python's zstandard through a callback); returns bytes written or < 0 */
+/* How a stretch of bytes is stored, as in carnet/columns.py. */
+enum { AS_THEY_ARE = 0, HUFFMAN = 2, ONE_BYTE_REPEATED = 3, ZSTANDARD = 4 };
+/* Whether `stored` bytes can stand for `length` bytes, as far as their number says it. */
+static int fits(uint8_t how, uint32_t stored, uint32_t length) {
+    switch (how) {
+    case AS_THEY_ARE: return stored == length;
+    case ONE_BYTE_REPEATED: return stored > 0 || length == 0;
+    case HUFFMAN: return length <= 8 * (uint64_t)stored; /* each byte takes at least one bit */
+    case ZSTANDARD: return 1;                            /* its decoder checks the length */
+    default: return 0;
+    }
+}
 static int64_t sec_unhb(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, uint8_t **raw, int64_t *rl) {
     if (*o + 9 > len) return -1;
     uint8_t f = b[*o]; uint32_t st, rw; memcpy(&st, b + *o + 1, 4); memcpy(&rw, b + *o + 5, 4); *o += 9;
     if ((int64_t)st > len - *o || rw > (1u << 31)) return -1;
-    const uint8_t *y = b + *o; int64_t L;
-    if (f == 0) L = st; else if (f == 3) L = st ? rw : 0; else if (f == 2 || f == 4) L = rw; else return -1;
-    if (f == 4 && !ZD) return -2;
+    if (!fits(f, st, rw)) return -1;
+    const uint8_t *y = b + *o; const int64_t L = rw;
+    if (f == ZSTANDARD && !ZD) return -2;
     uint8_t *r = malloc((size_t)L + 80); if (!r) return -1; memset(r + L, 0, 80);
-    if (f == 0) memcpy(r, y, st);
-    else if (f == 3) memset(r, L ? y[0] : 0, (size_t)L);
-    else if (f == 4) { if (ZD(y, (int64_t)st, r, (int64_t)rw) != (int64_t)rw) { free(r); return -1; } }
+    if (f == AS_THEY_ARE) memcpy(r, y, st);
+    else if (f == ONE_BYTE_REPEATED) memset(r, L ? y[0] : 0, (size_t)L);
+    else if (f == ZSTANDARD) { if (ZD(y, (int64_t)st, r, (int64_t)rw) != (int64_t)rw) { free(r); return -1; } }
     else { uint8_t *src = malloc((size_t)st + 80); if (!src) { free(r); return -1; } memcpy(src, y, st); memset(src + st, 0, 80);
            int64_t got = hd(src, (int64_t)st, r, (int64_t)rw); free(src); if (got < 0) { free(r); return -1; } }
     *o += st; *raw = r; *rl = L; return 0;
@@ -425,10 +437,10 @@ static int64_t sec_dec(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, u
         uint8_t sft = b[q]; uint32_t rn; memcpy(&rn, b + q + 1, 4); q += 5;
         if ((rc = sec_unhb(b, len, &q, hd, &r1, &l1))) return rc;
         if ((rc = sec_unhb(b, len, &q, hd, &r2, &l2))) { free(r1); return rc; }
-        int64_t have = len - q < (int64_t)rn ? len - q : (int64_t)rn; if (have < 0) have = 0;      /* as Python's slice: a cut stream gives fewer bytes */
-        uint8_t *low = malloc((size_t)have + 8); if (!low) { free(r1); free(r2); return -1; } memcpy(low, b + q, (size_t)have); memset(low + have, 0, 8); q += rn;
+        if ((int64_t)rn > len - q) { free(r1); free(r2); return -1; }      /* the lower bits are cut off */
+        uint8_t *low = malloc((size_t)rn + 8); if (!low) { free(r1); free(r2); return -1; } memcpy(low, b + q, (size_t)rn); memset(low + rn, 0, 8); q += rn;
         if (l1 != (int64_t)n || sft > 20) { free(r1); free(r2); free(low); return -1; }
-        v = malloc((size_t)n * 8 + 8); int64_t bad = !v || ws_shift(r1, n, r2, l2, low, have + 8, sft, v) < 0; free(low); free(r2);
+        v = malloc((size_t)n * 8 + 8); int64_t bad = !v || ws_shift(r1, n, r2, l2, low, (int64_t)rn + 8, sft, v) < 0; free(low); free(r2);
         if (bad) { free(r1); free(v); return -1; }
     } else return -2;
     free(r1); *out = v; *cnt = n; *o = q; return 0;

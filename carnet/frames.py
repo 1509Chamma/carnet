@@ -5,14 +5,14 @@ Two standard layouts are recognised and stored with the order-book codecs; any o
 levels   one row per price-level update:
          ts_recv (int ns), ts_exch (int ns), msg (int: rows of one feed message share it, consecutive), side (1 bid, -1 ask),
          price, size (integers, or decimals such as 60397.91 that are exact in some number of decimal places)
-         Rows of a message must share ts_recv and ts_exch. Stored with the price-level codec (stable).
+         Rows of a message must share ts_recv and ts_exch. Stored with the price-level codec.
 snapshots the same columns, where every message is a whole snapshot of the book (every level of the top D, or of the whole
          book), bids best first then asks best first. Stored as the levels layout, except that each ten-minute block may hold the
          changes between consecutive snapshots instead, whichever is smaller (carnet/snapshots.py). Chosen only when asked for.
 itch     one row per Nasdaq ITCH order event, with the columns
          ts, ref, new_ref, shares, price, type (ASCII A F E C X D U), side. Stored with the book-aware per-order codec
          (EXPERIMENTAL: format may change).
-other    any table of integer, boolean or float columns, each column stored by itself (stable, lossless, not order-book aware).
+other    any table of integer, boolean or float columns, each column stored by itself (lossless, not order-book aware).
 
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.
@@ -21,7 +21,7 @@ import inspect, json, struct, warnings
 import numpy as np
 from . import level_blocks, snapshots
 from ._whole_file import write_whole_file
-from .columns import enc, dec
+from .columns import pack_integers as enc, unpack_integers as dec
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
 ITCH = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
@@ -185,7 +185,9 @@ def _from_ints(q, d, kind, dtype):
         return q.view(np.float64).astype(dtype)
     if kind == AS_DECIMALS:
         return (q / 10.0 ** d).astype(dtype)
-    return q.astype(dtype, copy=False)
+    if kind == AS_INTEGERS:
+        return q.astype(dtype, copy=False)
+    raise ValueError(f'this file stores a column as {kind!r}, which needs a newer version of carnet')
 
 
 def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np.uint64)
@@ -359,7 +361,7 @@ def _read_levels(buf, meta, want=None, secs=None, win=None, message_numbers=None
     for name in ('price', 'size'):      # stored as whole numbers of a unit, such as 25 cents
         if name in need:
             units = decoded[name].astype(np.int64, copy=False); unit = meta[name + '_unit']; decimals = meta[name + '_decimals']
-            out[name] = _from_ints(units * unit if unit != 1 else units, decimals, 'dec' if decimals else 'int', dtypes[name])
+            out[name] = _from_ints(units * unit if unit != 1 else units, decimals, AS_DECIMALS if decimals else AS_INTEGERS, dtypes[name])
     if win: out['_msgs'] = len(rows_in_message)
     return out
 

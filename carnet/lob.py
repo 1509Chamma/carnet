@@ -18,9 +18,19 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json, struct, bisect, numpy as np
 from . import level_blocks
-from .columns import enc, dec, hb, unhb, zz, uz, mtf_enc, mtf_dec
+from .columns import (
+    from_recent_places as mtf_dec,
+    from_zigzag as uz,
+    pack_bytes as hb,
+    pack_integers as enc,
+    to_recent_places as mtf_enc,
+    to_zigzag as zz,
+    unpack_bytes as unhb,
+    unpack_integers as dec,
+)
 
 SCHEMA = 'lob1'
+ANOTHER_SCHEMA = 'this recording was packed in another form (%r): unpack it with the version of carnet that packed it'
 
 # ------------------------------------------------------------------------------------------------ what a line can become
 @dataclass
@@ -675,8 +685,6 @@ def pack(text, venue=None, after=None):
 def unpack(buf):
     """The recording a file was packed from, byte for byte.
 
-    Files packed by versions before the current recording schema are read too, by ``carnet.legacy``.
-
     Parameters
     ----------
     buf : bytes
@@ -695,8 +703,7 @@ def unpack(buf):
     try:
         feed, meta = _feed_of(buf)
         if feed is None:
-            from .legacy import bybit, coinbase, kraken
-            return {'bybit': bybit, 'coinbase': coinbase, 'kraken': kraken}[meta['venue']].unpack(buf)
+            raise ValueError(ANOTHER_SCHEMA % meta.get('schema'))
         return _unpack_levels(buf, feed) if feed.model == 'levels' else _unpack_orders(buf, feed)
     except ValueError: raise
     except Exception as e: raise ValueError('damaged file (%s)' % type(e).__name__) from e
@@ -763,7 +770,7 @@ def load(buf, feed_order=False):
 
 def _load(buf, feed_order):
     feed, meta = _feed_of(buf)
-    if feed is None: raise ValueError('a file from before the Feed interface: unpack it and pack it again to load it as arrays')
+    if feed is None: raise ValueError(ANOTHER_SCHEMA % meta.get('schema'))
     out = dict(venue=meta['venue'], model=meta['model'], symbol=meta['symbol'], price_scale=10.0 ** -meta['price_decimals'], size_scale=10.0 ** -meta['size_decimals'])
     x = _cols_back(level_blocks.read_extra(buf) or {})
     out['records'] = {k: {f: x['rec.%s.%s' % (k, f)] for f in ('line',) + tuple(fs)} for k, fs in feed.records.items() if 'rec.%s.line' % k in x}

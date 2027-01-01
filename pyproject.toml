@@ -26,7 +26,7 @@ docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
 carnet = "carnet.__main__:cli"
 
 [tool.setuptools]
-packages = ["carnet", "carnet.venues", "carnet.legacy", "carnet.experimental", "carnet.benchmarks", "carnet.tests"]
+packages = ["carnet", "carnet.venues", "carnet.experimental", "carnet.benchmarks", "carnet.tests"]
 
 [tool.setuptools.package-data]
 "carnet" = ["level_blocks.c", "portable.h"]

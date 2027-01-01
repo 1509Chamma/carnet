@@ -28,22 +28,21 @@ Table layouts live in `carnet/frames.py`. A new layout needs a writer, a reader,
 
 ## Stable and experimental
 
-| Part | Status |
-|---|---|
-| Raw recordings (`carnet pack`, venues), the price-level layout, the column layout | **stable**: files written now will be read by every later version |
-| The per-order ITCH layout (`carnet.experimental.ordc`) and `scan_polars` | **experimental**: they work and are tested, but their layout or API may still change |
+Until version 1.0 every file layout is **experimental**: it works and is tested, but a new version may not read files written by an older one
+([decision 0011](docs/decisions/0011-no-promise-before-one.md)). `scan_polars` and the per-order code in `carnet.experimental` may also change
+their API.
 
-An experimental part becomes stable when its layout is written into `docs/SPEC.md`, a second implementation or independent review has checked the spec, and it has been fuzzed in CI for at least one release.
+A layout becomes stable when it is written into `docs/SPEC.md`, a second implementation or independent review has checked the spec, and it has been fuzzed in CI for at least one release. From 1.0 on, every version reads the stable layouts of all versions since 1.0.
 
 ## Changing the file format
 
 Any change to what is written to disk needs all of these:
 
-- a new version tag in the file (a new section or block tag, or a new `schema` value in META);
-- a reader for every older version, kept in `carnet/legacy/` if necessary;
-- an entry in `docs/SPEC.md` and `CHANGELOG.md`.
+- a new name in the file (a layout, a block tag, a kind of column or the `schema` in META), so that a version without the change refuses the
+  file and does not misread it. A new section alone is not enough: `carnet.read` skips sections that it does not know;
+- an entry in `docs/SPEC.md` and `CHANGELOG.md`, which says from which version on older files are no longer read, if that is so.
 
-Old files must keep reading. See `docs/RELEASING.md`.
+See `docs/RELEASING.md`.
 
 ## Documentation
 

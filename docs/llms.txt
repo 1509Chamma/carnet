@@ -8,8 +8,8 @@
 Use carnet when you store order book data for research and want smaller files without losing anything: tables of order book
 updates you already have in pandas or Polars, or the JSON lines you record from an exchange's websocket. Do not use it for
 general tables with text columns (not supported yet), or where another tool must read the files: it is a young format, still
-experimental until peer review. Its price-level and column layouts are stable (files keep reading in later versions); the
-per-order `itch` layout is experimental. Linux on x86-64 only for now.
+experimental until peer review. Until version 1.0 a new version may not read files written by an older one; the
+per-order `itch` layout is experimental. Linux, macOS (Apple silicon) and Windows, 64-bit.
 
 Install from a copy of the repository (not on PyPI yet): `pip install ".[pandas]"`, or `".[pandas,itch]"` to add Pcodec.
 
@@ -39,7 +39,7 @@ command line: `carnet pack FILE.jsonl.zst`, `carnet unpack FILE.carnet`, `carnet
 ## Reference
 
 - [Format specification](https://github.com/1509Chamma/carnet/blob/main/docs/SPEC.md): every byte of the file
-- [Benchmarks](https://github.com/1509Chamma/carnet/blob/main/docs/benchmark-results.md): sizes and speeds against Parquet, Arrow and Pcodec, with sources
+- [Benchmarks](https://github.com/1509Chamma/carnet/blob/main/docs/benchmark-results.md): sizes against Parquet, Arrow and Pcodec, with the commands that repeat them
 - [Benchmarking a storage format](https://github.com/1509Chamma/carnet/blob/main/docs/BENCHMARKS.md): `python -m carnet.benchmarks`, config files and adding your own format
 
 ## Optional

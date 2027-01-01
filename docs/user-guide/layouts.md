@@ -5,15 +5,14 @@ names; the fourth, `snapshots`, is used only when you ask for it:
 
 | Layout | Chosen when the table has | Stored with | Status |
 |---|---|---|---|
-| `levels` | `ts_recv`, `ts_exch`, `msg`, `side`, `price`, `size` | the price-level codec | stable |
-| `snapshots` | never chosen by `auto`: pass `layout="snapshots"` for a table of whole snapshots with the `levels` columns | the price-level codec, each block as the snapshots or the changes between them | stable from 0.29.0 |
+| `levels` | `ts_recv`, `ts_exch`, `msg`, `side`, `price`, `size` | the price-level codec | works and is tested |
+| `snapshots` | never chosen by `auto`: pass `layout="snapshots"` for a table of whole snapshots with the `levels` columns | the price-level codec, each block as the snapshots or the changes between them | new in 0.29.0 |
 | `itch` | `ts`, `ref`, `new_ref`, `shares`, `price`, `type`, `side` | the book-aware per-order codec | experimental |
-| `columns` | anything else | each column by itself | stable |
+| `columns` | anything else | each column by itself | works and is tested |
 
 You can also name the layout: `carnet.write(df, path, layout="levels")`. In every layout, columns beyond the required ones are
-kept and come back exactly, and every value comes back with its dtype. "Stable" means that every file written in that layout by
-version 0.23.0 or later will be read by every later version; the [compatibility promise](../USAGE.md#which-files-read-with-which-version)
-gives the details.
+kept and come back exactly, and every value comes back with its dtype. No layout is final before version 1.0: a new version may
+not read files written by an older one ([which files read with which version](../USAGE.md#which-files-read-with-which-version)).
 
 ## `levels`: price-level updates
 

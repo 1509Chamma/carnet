@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # Varint (LEB128-style) round trip
 
-Model of `_var` / `_unvar` in `legacy/kraken.py`. Each whole number is written as 7-bit
+Model of `_to_groups` / `_from_groups` in `carnet/columns.py`. Each whole number is written as 7-bit
 groups, low group first. Every byte except the last one of a number has the high bit
 (128) set; the last byte of each number is below 128.
 

@@ -79,6 +79,7 @@ nav:
           - decisions/0008-paged-per-order-streams.md
           - decisions/0009-chained-delta-checkpoints.md
           - decisions/0010-carnet.md
+          - decisions/0011-no-promise-before-one.md
       - Proofs and open problems: proofs.md
   - API reference:
       - reference/index.md

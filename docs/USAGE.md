@@ -15,9 +15,9 @@ carnet convert book.parquet book.carnet --rename time=ts_recv# also CSV, Arrow, 
 
 | Layout | Columns | Status |
 |---|---|---|
-| `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | stable |
-| `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new; stable once released (a golden file is added with the release) |
-| `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
+| `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | works and is tested |
+| `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new |
+| `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | works and is tested |
 | `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install carnet[itch]` (Pcodec as the stream coder) |
 
 **Part of a file.** `carnet.read(path, start=t0, end=t1)` gives the rows whose time (`ts` for `itch`, `ts_recv` for `levels` and `snapshots`)
@@ -108,17 +108,16 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 per-order files over 4 MB, use every core by default. Set the environment variable `CARNET_THREADS=1` for single-threaded
 work (the benchmark does), or any other number to cap it.
 
-**Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
-`"schema": "lob1"`, and the `levels`, `columns` and, once released, `snapshots` table layouts) will be read by every later version. New layout versions may
-appear; older ones keep reading, and the golden files in `carnet/tests/golden/` are read and checked on every release. The `itch`
-layout is experimental and has no such promise yet. The project is still at 0.x, so keep your raw recordings as well until 1.0.
-The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs
-0.25.0 or later to read it, while 0.25.0 reads every older file.
+**No promise before version 1.0.** The file format still changes, and a new version may not read files written by an older one. What you can
+rely on is that it says so: a version that does not know a file raises an error and never returns wrong values. `CHANGELOG.md` says when
+older files stop being read. To take a file along, read it with the version that wrote it and write it again with the new one. The safest
+way is to keep your original data until 1.0. From then on, every version will read the files of all versions since 1.0.
 
-Files packed in the lob1 schema
-carry `"schema": "lob1"` in their META section. Files packed by earlier prototypes (before the Feed interface) still unpack
-through carnet.legacy; to load them as arrays, unpack and pack them again. Price-level blocks from every earlier version read
-with carnet.level_blocks. bench/HISTORY.md says what changed when.
+This version reads every table and every recording written since 0.23.0. The other way round there are limits: from 0.25.0 table files store their description
+compressed, so a file written by 0.25.0 needs 0.25.0 or later.
+
+A packed recording carries `"schema": "lob1"` in its META section. Recordings without it were packed by prototypes older than 0.22.0.
+`carnet unpack` refuses them and says so.
 
 ## Messy folders
 `pack-dir` skips files it cannot read or does not know (empty, not JSON, trades), saying which. A .zst that ends in the middle of a
@@ -180,12 +179,11 @@ drift by 30% within an hour, so only numbers measured in the same run compare. P
   for a shuffle); for larger sides it fades into a shuffle (3% against 2% beyond 64 rows).
 
 ## Files
-In this package: SPEC.md the format, field by field; bench/HISTORY.md how it got here, step by step, including everything that failed;
+In this package: SPEC.md the format, field by field; CHANGELOG.md how it got here;
 carnet/lob.py the Feed interface and the two codecs; carnet/venues/ the three built-in venues; carnet/level_blocks.c and level_blocks.py the price-level block
-format in C and its Python side; carnet/columns.py the column coders; carnet/legacy/ readers for files packed before the lob1 schema;
+format in C and its Python side; carnet/columns.py the column coders; 
 carnet/__main__.py the command line; carnet/tests/ small stored files and test_all.py.
-The measuring scripts quoted in this README and in bench/HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
-working folder they were run from, not in this package.
+The scripts behind the other measurements on this page are not in this package.
 
 ## A second exchange (Bybit ETHUSDT perpetual, top 50 levels every 20 ms, one hour of 17 Dec 2026, 1.55 million rows)
 

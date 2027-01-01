@@ -8,13 +8,12 @@ prices that come back, far-away prices and the recency with which orders are can
 Usage::
 
     python -m carnet.tests.make_samples OUT_DIR                  # the text and array samples, from the seed below
-    python -m carnet.tests.make_samples OUT_DIR --old KL31 OBF018 OBF023 LOBPACK028 ORDERS_SEEK
+    python -m carnet.tests.make_samples OUT_DIR --old OBF018 OBF023 LOBPACK028 ORDERS_SEEK
                                                                  # also the files written by earlier versions
 
 The second form rewrites the files that stand for what earlier versions wrote. It needs those versions' source trees, each
-with its C library built next to its Python: the Kraken converter from before obf 0.18.0 (its kraken.py and obf6.py in one
-folder, the version that wrote section KL31), obf 0.18.0, obf 0.23.0, lobpack 0.28.0 and the feat/orders-seek branch of
-lobpack 0.29.0 (per-order index version 1). `OLD_FILES` lists what each one writes and how.
+with its C library built next to its Python: obf 0.18.0, obf 0.23.0, lobpack 0.28.0 and the feat/orders-seek
+branch of lobpack 0.29.0 (per-order index version 1). `OLD_FILES` lists what each one writes and how.
 """
 import base64, calendar, os, sys, time, zlib
 import numpy as np
@@ -399,11 +398,7 @@ def write_samples(out):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLD_FILES = {   # which earlier version writes which file, and the call; T is the tests folder, G its golden folder
-    'KL31': ("import kraken; a = kraken.pack(rd('synth_kraken_a.jsonl')); put('synth_kraken_a.obf6', a);"
-             "put('synth_kraken_b.obf6', kraken.pack(rd('synth_kraken_b.jsonl'), after=a))"),
-    'OBF018': ("from obf import bybit, coinbase, kraken, obf6; put('synth_bybit.obf6', bybit.pack(rd('synth_bybit.jsonl')));"
-               "put('synth_coinbase.obf6', coinbase.pack(rd('synth_coinbase.jsonl'))); a = kraken.pack(rd('synth_kraken_a.jsonl'));"
-               "put('synth_kraken_a2.obf6', a); put('synth_kraken_b2.obf6', kraken.pack(rd('synth_kraken_b.jsonl'), after=a));"
+    'OBF018': ("from obf import obf6;"
                "x, o, hb, _ = M.feed_arrays(M._rng('feed')); put('synth_feed.obf6', obf6.write(*x, chunk_s=30, refs=True, heartbeats=hb, order=o));"
                "put('synth_slot_step.obf6', obf6.write(*M.slot_arrays(M._rng('slot'))[0], slot=True))"),
     'OBF023': "import obf; [put('golden/synth_%s_0.23.obf6' % v, obf.pack(rd('synth_%s.jsonl' % v))) for v in ('coinbase', 'bybit', 'kraken_a')]",

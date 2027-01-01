@@ -1,7 +1,7 @@
 """Reference (slow, Python) book-aware codec for per-order event tables (ITCH layout, see carnet/frames.py).
 
 transform(events) -> dict of non-negative integer streams; inverse(streams) -> the identical events. The streams are then
-coded with the whole-number coder (carnet.columns.enc). This file is the executable spec; a C version comes later.
+coded with the whole-number coder (carnet.columns.pack_integers). This file is the executable spec; a C version comes later.
 An event on an order the decoder does not know (placed before the file starts) is escaped: which = 0 and its ref is stored
 in full, so any table round-trips, not only whole days.
 """
@@ -92,11 +92,11 @@ def inverse(head, s):
 
 def pack(e):
     head, s = transform(e)
-    body = b''.join(columns.enc(np.asarray(s[k], np.uint64)) for k in STREAMS)
-    return struct.pack('<4sQQQ', b'ORD0', head['n'], head['g'], head['first']) + body, {k: len(columns.enc(np.asarray(s[k], np.uint64))) for k in STREAMS}
+    body = b''.join(columns.pack_integers(np.asarray(s[k], np.uint64)) for k in STREAMS)
+    return struct.pack('<4sQQQ', b'ORD0', head['n'], head['g'], head['first']) + body, {k: len(columns.pack_integers(np.asarray(s[k], np.uint64))) for k in STREAMS}
 
 def unpack(b):
     _, n, g, first = struct.unpack_from('<4sQQQ', b, 0); o = 28; s = {}
     for k in STREAMS:
-        v, o = columns.dec(b, o); s[k] = [int(x) for x in v]
+        v, o = columns.unpack_integers(b, o); s[k] = [int(x) for x in v]
     return inverse(dict(n=n, g=g, first=first), s)

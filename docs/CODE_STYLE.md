@@ -63,7 +63,7 @@ meet the parts before the functions that use them.
 
 - One module does one job. If its docstring needs the word "and", it may be two.
 - Meaningful numbers are named constants at the top, with a comment that says what they are and, if they were measured, where. So are
-  letters and words that stand for something, such as NumPy's `'f'` for floats: the name says what is meant, and there is one place to
+  letters and words that stand for something, such as NumPy's `'f'` for floats or the `'<BII'` of `struct`: the name says what is meant, and there is one place to
   change it.
 
 ## A function

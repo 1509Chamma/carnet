@@ -21,10 +21,16 @@ def test_feed_order_and_heartbeats():
     assert (g['price'] == x['price']).all() and (g['size'] == x['size']).all() and (g['side'] == x['is_bid']).all()
     assert (m['recv_ns'] == x['recv_ns']).all() and ((m['n_bids'] + m['n_asks']) == x['changes']).all() and all((hb[k] == x['hb_' + k]).all() for k in hb)
 
-def test_files_from_before_the_interface_still_unpack():
-    assert carnet.unpack(rd('synth_bybit.obf6')) == rd('synth_bybit.jsonl')
-    assert carnet.unpack(rd('synth_coinbase.obf6')) == rd('synth_coinbase.jsonl')
-    for v in ('a', 'b', 'a2', 'b2'): assert carnet.unpack(rd('synth_kraken_%s.obf6' % v)) == rd('synth_kraken_%s.jsonl' % v[0])
+def _packed_in_another_form():
+    from carnet import lob
+    return lob._empty_container() + level_blocks._section(b'META', b'{"venue": "kraken", "symbol": "BTC/USD", "lines": 1}')
+
+
+def test_a_recording_packed_in_another_form_is_refused():
+    with pytest.raises(ValueError, match='version of carnet that packed it'):
+        carnet.unpack(_packed_in_another_form())
+    with pytest.raises(ValueError, match='version of carnet that packed it'):
+        carnet.load(_packed_in_another_form())
 
 def test_every_venue_round_trip_and_load():
     for name, src in (('bybit', 'synth_bybit.jsonl'), ('coinbase', 'synth_coinbase.jsonl'), ('kraken', 'synth_kraken_a.jsonl')):
@@ -56,8 +62,8 @@ def test_a_new_venue_needs_only_the_four_methods():
     d = carnet.load(A); assert len(d['recv_ns']) == 300 and d['price'][0] == 100
 
 def test_damage():
-    for f in ('synth_kraken_b2.obf6', 'synth_coinbase.obf6'):
-        b = bytearray(rd(f)); b[len(b) // 2] ^= 1
+    for f in ('synth_kraken_b.jsonl', 'synth_coinbase.jsonl'):
+        b = bytearray(carnet.pack(rd(f))); b[len(b) // 2] ^= 1
         try: carnet.unpack(bytes(b)); assert False
         except ValueError: pass
 
@@ -122,7 +128,7 @@ def _values_hash(d):
     return hashlib.sha256(b''.join(k.encode() + str(np.asarray(v).dtype).encode() + np.ascontiguousarray(v).tobytes() for k, v in d.items())).hexdigest()
 
 def test_golden_files_still_read(monkeypatch):
-    """the compatibility promise: files written by 0.23.0 in stable layouts read back to the same content in every later version;
+    """files written by 0.23.0 and later still read back to the same content, as docs/USAGE.md says of this version;
     files marked "grid": "test" were written on the small page and checkpoint grid of _small_grid and are read with it"""
     import json, hashlib
     G = os.path.join(os.path.dirname(__file__), 'golden'); man = json.load(open(os.path.join(G, 'MANIFEST.json')))
@@ -244,7 +250,7 @@ def test_info_describes_dataframe_files(tmp_path, capsys):
 def test_info_describes_recordings(tmp_path, capsys):
     p = tmp_path / 'cb.carnet'; p.write_bytes(carnet.pack(rd('synth_coinbase.jsonl'))); out = _info(capsys, p)
     assert 'venue coinbase, symbol BTC-USD' in out and 'price-level updates' in out and 'ORD1' in out and 'blocks with price references' in out
-    out = _info(capsys, os.path.join(HERE, 'synth_kraken_a2.obf6')); assert 'written before 0.22.0' in out and 'KL32' in out
+    p = tmp_path / 'another.carnet'; p.write_bytes(_packed_in_another_form()); assert 'does not read' in _info(capsys, p)
     (tmp_path / 'x.txt').write_bytes(b'not a carnet file at all')
     try: _info(capsys, tmp_path / 'x.txt'); assert False
     except SystemExit as e: assert 'not a carnet file' in str(e)
@@ -436,7 +442,7 @@ def test_the_command_line_packs_to_carnet_and_unpacks_old_endings(tmp_path, caps
     from carnet.__main__ import main
     raw = tmp_path / 'raw'; packed = tmp_path / 'packed'; back = tmp_path / 'back'; raw.mkdir(); packed.mkdir()
     for name in ('new', 'old'): (raw / f'{name}.jsonl').write_bytes(rd('synth_bybit.jsonl'))
-    (packed / 'old.obf6').write_bytes(rd('synth_bybit.obf6'))
+    (packed / 'old.obf6').write_bytes(carnet.pack(rd('synth_bybit.jsonl')))
     main(['pack-dir', str(raw), str(packed)]); assert sorted(p.name for p in packed.iterdir()) == ['new.carnet', 'old.obf6']
     carnet.write(dict(a=np.arange(5)), packed / 'table.carnet')
     main(['unpack-dir', str(packed), str(back), '--plain']); assert 'a table, not a recording' in capsys.readouterr().out

@@ -13,7 +13,7 @@ benchmark shows the gain and every check passes. A research result becomes an en
 
 ## Branches
 
-`main` always builds, passes CI and reads every file any earlier version wrote. Work happens on short-lived branches named
+`main` always builds and passes CI. Work happens on short-lived branches named
 `<type>/<short-description>`, with the same types as commit messages: `feat/snapshot-layout`, `perf/blockwise-readback`,
 `fix/windows-build`, `docs/benchmark-guide`, `research/full-market-replay`.
 
@@ -95,7 +95,7 @@ consequences), numbered in order. A decision is never edited after it is accepte
 A change is done when:
 
 1. the tests pass, and new behaviour has a test;
-2. files written by every earlier version still read (the golden files in `carnet/tests/golden/` check this);
+2. the files in `carnet/tests/golden/` still read, or the pull request says which older files no longer do and why;
 3. damaged files still give an error, never a crash (`tools/fuzz_files.py`);
 4. speed or size claims come from `python -m carnet.benchmarks`, with the command;
 5. `docs/SPEC.md`, `docs/USAGE.md` and `CHANGELOG.md` say what changed.

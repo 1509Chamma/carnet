@@ -12,6 +12,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - The module `obf6` is now `level_blocks`, and the C functions start with `carnet_`. `OBF_THREADS` is no longer read.
 - Files written before open as they did. Tables written now have the same bytes, with one exception: a small `itch` file that uses the
   package's own number coder now says `builtin` in its description, where it said `lobpack`.
+- **Until version 1.0 a new version may not read files written by an older one** (decision 0011). This version still reads every file since
+  0.23.0. The next layout for price levels will replace today's.
+- Recordings packed by prototypes older than 0.22.0 are no longer read; `carnet unpack` says so. The package `carnet.legacy` is gone, and the
+  number coders it held are now in `carnet/columns.py`, with the same bytes.
 - `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
 
 - **The research folder `bench/` is gone, from the history too.** On 29 December 2026 it was taken out of every commit and `main` was pushed
@@ -70,6 +74,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - `carnet.write` keeps the sign of a minus zero (`-0.0`) in columns of floats. It came back as `0.0` with no error, because the check after
   writing compared with `==`, for which both are equal. A price-level table with a size of minus zero is now stored as plain columns, and a
   warning says how to avoid it.
+- `carnet.read` refuses a file that stores a column in a way this version does not know. It would have returned wrong numbers for files of a
+  later version. No version writes such files yet.
 - `carnet.write(table, path)`, `carnet pack`, `unpack` and `convert` put a file on the disk before it gets its name, and the name before they
   return. After a power cut within seconds of a write, a new file could be empty although `write` had returned.
 - `scan_polars`: a query that limits the rows of the file itself, such as `.head(5)`, now returns that many rows. It returned whole batches
