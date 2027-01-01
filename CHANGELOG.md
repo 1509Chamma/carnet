@@ -60,6 +60,9 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   the read-back check needs these numbers for every block. Files are unchanged.
 - These numbers are also written in C instead of Python, and the read-back check reads them once for the whole file instead of once for each
   block. A Nasdaq day takes about a third less time to write. Files are unchanged.
+- Columns that a layout does not know, and all columns of a table without a layout, are written three to five times as fast. The six ways to
+  store a column are now tried on pieces of it, and only the best one is made of the whole column. Almost all files are unchanged. A
+  column can get larger where the pieces mislead. A column with the number -2**61 could raise an error and can now be written.
 - `carnet.read`, `read_pandas`, `read_polars` and `scan_polars` decode the blocks of price-level and snapshots files of 500,000 rows or
   more on every core (or `CARNET_THREADS`), as the writers already did; the table is the same for any number of threads. Files are unchanged.
 - The replay checkpoints of a per-order index are stored as a chain of deltas, each against the one before, with a full one

@@ -21,7 +21,7 @@ import inspect, json, struct, warnings
 import numpy as np
 from . import level_blocks, snapshots
 from ._whole_file import write_whole_file
-from .columns import pack_integers as enc, unpack_integers as dec
+from .columns import pack_column, pack_integers as enc, unpack_column
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
 ITCH = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
@@ -190,22 +190,9 @@ def _from_ints(q, d, kind, dtype):
     raise ValueError(f'this file stores a column as {kind!r}, which needs a newer version of carnet')
 
 
-def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np.uint64)
-def _uz(u): u = np.asarray(u, np.uint64); return (u >> np.uint64(1)).astype(np.int64) ^ -(u & np.uint64(1)).astype(np.int64)
-
-def _int_col(v):
-    """one whole-number column: the smaller of its values and its differences, zigzag coded, then the whole-number coder"""
-    v = np.asarray(v, np.int64)
-    a = enc(_zz(v)); b = enc(_zz(np.diff(v, prepend=np.int64(0)))) if len(v) else a
-    return (b'\0' + a) if len(a) <= len(b) else (b'\1' + b)
-
-def _int_col_back(b, o):
-    mode = b[o]; v, o = dec(b, o + 1); x = _uz(v)
-    return (np.cumsum(x) if mode == 1 else x), o
-
 def _pack_generic(cols):
     """{name: int64 array} -> bytes: a header with each column's name and byte length (so a reader can skip columns), then the columns"""
-    names = list(cols); bodies = [_int_col(cols[k]) for k in names]
+    names = list(cols); bodies = [pack_column(cols[k]) for k in names]
     head = struct.pack('<H', len(names)) + b''.join(struct.pack('<H', len(k.encode())) + k.encode() + struct.pack('<Q', len(x)) for k, x in zip(names, bodies))
     return head + b''.join(bodies)
 
@@ -217,7 +204,7 @@ def _unpack_generic(b, want=None):
     for nm, size in names:
         if o + size > len(b): raise ValueError('damaged section')
         if want is None or nm in want:
-            v, o2 = _int_col_back(b, o)
+            v, o2 = unpack_column(b, o)
             if o2 != o + size: raise ValueError('damaged section')
             out[nm] = v
         o += size
