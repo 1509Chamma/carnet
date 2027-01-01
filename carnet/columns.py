@@ -18,13 +18,20 @@ _long = level_blocks.l_
 
 DAMAGED = 'damaged section'
 
+# What stands in front of the stored bytes. `<` is the low byte first, and then each
+# letter is one number: B has 1 byte, I has 4 and Q has 8.
+BYTES_HEAD = struct.Struct('<BII')  # how, bytes stored, bytes before
+INTEGERS_HEAD = struct.Struct('<IB')  # how many numbers, how
+SPLIT_HEAD = struct.Struct('<BI')  # low bits of each number, bytes they take together
+BITS_HEAD = struct.Struct('<Q')  # how many plain bits follow
+WORD = np.dtype('<u8')  # 64 plain bits, the low byte first
+
 # How `pack_bytes` stored a stretch of bytes. The numbers are in the files.
 AS_THEY_ARE = 0
 HUFFMAN = 2
 ONE_BYTE_REPEATED = 3
 ZSTANDARD = 4
 
-BYTES_HEAD = struct.Struct('<BII')  # how, bytes stored, bytes before
 ZSTANDARD_LEVEL = 19
 FEWEST_FOR_ZSTANDARD = 64  # shorter stretches do not pay for its frame
 MOST_BYTES = 1 << 31
@@ -84,6 +91,9 @@ def pack_bytes(raw):
 
 
 def _from_huffman(stored, length):
+    """Read exactly `length` bytes, or raise an error if the stored ones run out."""
+    if length > 8 * len(stored):  # each byte takes at least one bit
+        raise ValueError(DAMAGED)
     room = np.zeros(length + READ_AHEAD, np.uint8)
     source = np.frombuffer(stored + bytes(READ_AHEAD), np.uint8)
     ends = _LIBRARY.huf_dec_n(
@@ -138,9 +148,9 @@ def unpack_bytes(buffer, at):
         raw = _from_huffman(stored, length)
     elif how == ZSTANDARD:
         raw = _from_zstandard(stored, length)
-        if len(raw) != length:
-            raise ValueError(DAMAGED)
     else:
+        raise ValueError(DAMAGED)
+    if len(raw) != length:
         raise ValueError(DAMAGED)
     return raw, at + stored_length
 
@@ -210,13 +220,13 @@ def _pack_bits(numbers, widths):
     over = some & (bit > 0)  # the rest of these may stand in the next word
     rest = numbers[over] >> (np.uint64(64) - bit[over])
     np.bitwise_or.at(words, word[over] + 1, rest)
-    return words.astype('<u8').tobytes()[: (total + 7) // 8], total
+    return words.astype(WORD).tobytes()[: (total + 7) // 8], total
 
 
 def _unpack_bits(raw, widths, total):
     """Read the numbers of `_pack_bits`."""
     padding = bytes(16 + -len(raw) % 8)
-    words = np.frombuffer(raw + padding, '<u8')
+    words = np.frombuffer(raw + padding, WORD)
     begins = np.cumsum(widths) - widths
     if len(widths) and int(begins[-1] + widths[-1]) != total:
         raise ValueError(DAMAGED)
@@ -245,13 +255,13 @@ def _in_quarter_octaves(numbers):
     ).astype(np.int64)
     rests, total = _pack_bits(more & (_one(widths) - np.uint64(1)), widths)
     places = (4 * octave + quarter).astype(np.uint8).tobytes()
-    return pack_bytes(places) + struct.pack('<Q', total) + rests
+    return pack_bytes(places) + BITS_HEAD.pack(total) + rests
 
 
 def _from_quarter_octaves(buffer, at, count):
     raw, at = unpack_bytes(buffer, at)
-    total = struct.unpack_from('<Q', buffer, at)[0]
-    at += 8
+    total = BITS_HEAD.unpack_from(buffer, at)[0]
+    at += BITS_HEAD.size
     end = at + (total + 7) // 8
     if len(raw) != count or end > len(buffer):
         raise ValueError(DAMAGED)
@@ -280,14 +290,14 @@ def _split_in_two(numbers):
     high = numbers >> np.uint64(low_bits)
     in_a_byte = np.minimum(high, IN_ONE_BYTE).astype(np.uint8).tobytes()
     larger = _to_groups(high[high >= IN_ONE_BYTE].tolist())
-    head = struct.pack('<BI', low_bits, length)
+    head = SPLIT_HEAD.pack(low_bits, length)
     lows = room[:length].tobytes()
     return head + pack_bytes(in_a_byte) + pack_bytes(larger) + lows
 
 
 def _from_two_parts(buffer, at, count):
-    low_bits, length = struct.unpack_from('<BI', buffer, at)
-    at += 5
+    low_bits, length = SPLIT_HEAD.unpack_from(buffer, at)
+    at += SPLIT_HEAD.size
     in_a_byte, at = unpack_bytes(buffer, at)
     larger, at = unpack_bytes(buffer, at)
     if len(in_a_byte) != count or low_bits > MOST_LOW_BITS:
@@ -323,16 +333,13 @@ def pack_integers(numbers):
         How many there are, which way it was, and the stored numbers.
     """
     numbers = np.ascontiguousarray(numbers, np.uint64)
-    count = struct.pack('<I', len(numbers))
-    groups = pack_bytes(_to_groups(numbers.tolist()))
-    shortest = bytes([SEVEN_BIT_GROUPS]) + groups
-    if not len(numbers):
-        return count + shortest
-    if int(numbers.max()) < END_OF_SPLITS:
-        quarters = bytes([QUARTER_OCTAVES]) + _in_quarter_octaves(numbers)
-        shortest = min(shortest, quarters, key=len)
-    split = bytes([SPLIT_IN_TWO]) + _split_in_two(numbers)
-    return count + min(shortest, split, key=len)
+    stored = {SEVEN_BIT_GROUPS: pack_bytes(_to_groups(numbers.tolist()))}
+    if len(numbers) and int(numbers.max()) < END_OF_SPLITS:
+        stored[QUARTER_OCTAVES] = _in_quarter_octaves(numbers)
+    if len(numbers):
+        stored[SPLIT_IN_TWO] = _split_in_two(numbers)
+    how = min(stored, key=lambda way: len(stored[way]))
+    return INTEGERS_HEAD.pack(len(numbers), how) + stored[how]
 
 
 def unpack_integers(buffer, at):
@@ -355,8 +362,8 @@ def unpack_integers(buffer, at):
     ValueError
         If the bytes are damaged.
     """
-    count, how = struct.unpack_from('<IB', buffer, at)
-    at += 5
+    count, how = INTEGERS_HEAD.unpack_from(buffer, at)
+    at += INTEGERS_HEAD.size
     if how == SEVEN_BIT_GROUPS:
         raw, at = unpack_bytes(buffer, at)
         return _from_groups(raw, count), at
