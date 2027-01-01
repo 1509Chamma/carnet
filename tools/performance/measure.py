@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -50,24 +51,31 @@ def _operations(table, path):
     }
 
 
-def _memory_of(operation):
-    """Give the most memory that an operation needs beside what was there before it.
+def _in_a_copy(function):
+    """Call a function in a copy of this process and give what it returns.
 
-    It runs in a copy of this process. Memory that one operation has given back would
-    otherwise be there for the next, which would then seem to need none.
+    An operation leaves traces in its process. Memory it has given back is there for
+    the next one, which then seems to need none. And where a large table was written,
+    reading it can be twice as fast, because the memory of the writer is still at hand.
+    Most programs only read, so here each operation starts without the others' traces.
     """
     result, answer = os.pipe()
     copy = os.fork()
     if copy == 0:
-        _forget_peak()
-        before = _peak_memory()
-        operation()
-        os.write(answer, str(_peak_memory() - before).encode())
+        os.write(answer, json.dumps(function()).encode())
         os._exit(0)
     os.close(answer)
     os.waitpid(copy, 0)
     with os.fdopen(result) as opened:
-        return int(opened.read())
+        return json.loads(opened.read())
+
+
+def _memory_of(operation):
+    """Give the most memory that an operation needs beside what was there before it."""
+    _forget_peak()
+    before = _peak_memory()
+    operation()
+    return _peak_memory() - before
 
 
 def _times_of(operation):
@@ -87,12 +95,11 @@ def _check(table, path):
 
 
 def _measure(table, path):
-    operations = _operations(table, path)
-    memory = {name: _memory_of(operation) for name, operation in operations.items()}
     carnet.write({name: column[:100] for name, column in table.items()})  # to warm up
-    for name, operation in operations.items():
-        found = {'operation': name, 'times': _times_of(operation)}
-        print(json.dumps(found | {'memory': memory[name]}))
+    for name, operation in _operations(table, path).items():
+        memory = _in_a_copy(partial(_memory_of, operation))
+        times = _in_a_copy(partial(_times_of, operation))
+        print(json.dumps({'operation': name, 'times': times, 'memory': memory}))
     _check(table, path)
     print(json.dumps({'size': os.path.getsize(path)}))
 

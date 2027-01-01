@@ -55,6 +55,12 @@ assert carnet.read_pandas("book.carnet").equals(book)
 Every value and every dtype comes back as written: `100.20` is still the same `float64`, and integer columns keep their width.
 Columns come back in the order they were written.
 
+Two things are refused with an error, because they would not come back:
+
+- **Missing values**: `null` in Polars and `<NA>` in pandas. `NaN` in a column of floats is a value and is kept.
+- **A pandas index** that is not just 0, 1, 2 and so on, for example after you filtered a table. Use `df.reset_index()` to keep it as a
+  column, or `df.reset_index(drop=True)` to leave it out.
+
 `read`, `read_pandas` and `read_polars` take either a path or the bytes of a file, and a `columns=` list to decode only some
 columns (see [reading parts of a file](../user-guide/partial-reads.md)).
 
