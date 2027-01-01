@@ -71,6 +71,9 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
+- `carnet.write` refuses a table that would not come back as it was. A column of whole numbers with a missing value came back as floats, and
+  numbers above 2**53 lost their last digits, with no error. A pandas index other than 0, 1, 2, ... was dropped. Both are errors now, and so
+  are two columns of one name and names that are not text. NaN is a value and is kept.
 - `carnet.write` keeps the sign of a minus zero (`-0.0`) in columns of floats. It came back as `0.0` with no error, because the check after
   writing compared with `==`, for which both are equal. A price-level table with a size of minus zero is now stored as plain columns, and a
   warning says how to avoid it.

@@ -20,6 +20,7 @@ Text columns are not supported yet.
 import inspect, json, struct, warnings
 import numpy as np
 from . import level_blocks, snapshots
+from .input_tables import INTEGER_KINDS, columns_of
 from ._whole_file import write_whole_file
 from .columns import pack_integers as enc, unpack_integers as dec
 
@@ -31,13 +32,6 @@ class NoSuchColumn(KeyError):
     """Raised by `read` when `columns` names a column the file does not have; a `KeyError`."""
 
 # ------------------------------------------------------------------------------------------------ helpers
-def _columns(df):
-    """pandas or Polars DataFrame, or a dict of arrays -> {name: numpy array}"""
-    if isinstance(df, dict): return {k: np.asarray(v) for k, v in df.items()}
-    if hasattr(df, 'get_column'): return {c: df.get_column(c).to_numpy() for c in df.columns}          # Polars
-    if hasattr(df, 'columns') and hasattr(df, '__getitem__'): return {c: df[c].to_numpy() for c in df.columns}  # pandas
-    raise TypeError('expected a pandas or Polars DataFrame or a dict of arrays')
-
 _threads = level_blocks._threads
 from concurrent.futures import ThreadPoolExecutor
 
@@ -100,7 +94,6 @@ def meta(src):
 
 # The letters that NumPy gives to kinds of numbers (`dtype.kind`)
 FLOAT_KIND = 'f'
-INTEGER_KINDS = 'iu'            # with a sign and without
 
 # How the whole numbers of a stored column become its values again. These names are in
 # the files, so they never change.
@@ -577,6 +570,8 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     ValueError
         If the columns differ in length, `layout` is not one of the names above, `index` is set for a layout other than ``'itch'``, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
         ``C``, ``X``, ``D`` or ``U``.
+        Also if the table holds something that would not come back: a missing value (NaN is none), a pandas index other than
+        0, 1, 2, ..., or column names that are not text or not unique.
     TypeError
         If `df` is not a table, or a column is not numeric.
 
@@ -599,7 +594,7 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     >>> carnet.read_pandas("book.carnet").equals(book)
     True
     """
-    c = _columns(df); names = list(c); n = len(next(iter(c.values()))) if c else 0
+    c = columns_of(df); names = list(c); n = len(next(iter(c.values()))) if c else 0
     if any(len(v) != n for v in c.values()): raise ValueError('columns differ in length')
     if layout == 'auto': layout = 'levels' if set(LEVELS) <= set(c) else 'itch' if set(ITCH) <= set(c) else 'columns'
     why = None; body = None
