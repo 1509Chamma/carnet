@@ -45,8 +45,17 @@ QUARTER_OCTAVES = 2
 
 MOST_LOW_BITS = 20  # the lower part of a number that is split in two
 IN_ONE_BYTE = 255  # a higher part from here on stands in a list of its own
-END_OF_SPLITS = 1 << 62  # larger numbers only go in groups of seven bits
+END_OF_SPLITS = 1 << 62  # from here on the lower part has MOST_LOW_BITS
+END_OF_QUARTERS = (1 << 62) - 1  # from here on a number has no quarter octave
 GROUPS_IN_A_NUMBER = 10  # of seven bits, for 64 bits
+
+# Whether `pack_column` stored its numbers or the steps between them. These are in the
+# files, too.
+AS_NUMBERS = b'\0'
+AS_STEPS = b'\1'
+
+PIECES = 10  # of a long column, on which the ways to store it are tried
+NUMBERS_IN_A_PIECE = 3000
 
 RECENT_VALUES = 4096  # as many are remembered by `to_recent_places`
 
@@ -161,15 +170,10 @@ def unpack_bytes(buffer, at):
 def _to_groups(numbers):
     """Write each number seven bits at a time, the low ones first.
 
-    The highest bit of a byte says that more groups follow.
+    The highest bit of a byte says that more groups follow. The function in C writes the
+    steps of a column, so it gets the column that has these numbers as its steps.
     """
-    out = bytearray()
-    for number in numbers:
-        while number >= 128:
-            out.append(number & 127 | 128)
-            number >>= 7
-        out.append(number)
-    return bytes(out)
+    return level_blocks._number_bytes(np.cumsum(from_zigzag(numbers)))
 
 
 def _from_groups(raw, count):
@@ -289,7 +293,7 @@ def _split_in_two(numbers):
     )
     high = numbers >> np.uint64(low_bits)
     in_a_byte = np.minimum(high, IN_ONE_BYTE).astype(np.uint8).tobytes()
-    larger = _to_groups(high[high >= IN_ONE_BYTE].tolist())
+    larger = _to_groups(high[high >= IN_ONE_BYTE])
     head = SPLIT_HEAD.pack(low_bits, length)
     lows = room[:length].tobytes()
     return head + pack_bytes(in_a_byte) + pack_bytes(larger) + lows
@@ -321,6 +325,30 @@ def _from_two_parts(buffer, at, count):
     return high << np.uint64(low_bits) | low, at + length
 
 
+def _in_groups(numbers):
+    return pack_bytes(_to_groups(numbers))
+
+
+STORE = {
+    SEVEN_BIT_GROUPS: _in_groups,
+    QUARTER_OCTAVES: _in_quarter_octaves,
+    SPLIT_IN_TWO: _split_in_two,
+}
+
+
+def _ways_for(numbers):
+    """List the ways that can store these numbers."""
+    if not len(numbers):
+        return [SEVEN_BIT_GROUPS]
+    if int(numbers.max()) >= END_OF_QUARTERS:
+        return [SEVEN_BIT_GROUPS, SPLIT_IN_TWO]
+    return list(STORE)
+
+
+def _pack_in(how, numbers):
+    return INTEGERS_HEAD.pack(len(numbers), how) + STORE[how](numbers)
+
+
 def pack_integers(numbers):
     """Store whole numbers that are not negative in the shortest of three ways.
 
@@ -335,13 +363,7 @@ def pack_integers(numbers):
         How many there are, which way it was, and the stored numbers.
     """
     numbers = np.ascontiguousarray(numbers, np.uint64)
-    stored = {SEVEN_BIT_GROUPS: pack_bytes(_to_groups(numbers.tolist()))}
-    if len(numbers) and int(numbers.max()) < END_OF_SPLITS:
-        stored[QUARTER_OCTAVES] = _in_quarter_octaves(numbers)
-    if len(numbers):
-        stored[SPLIT_IN_TWO] = _split_in_two(numbers)
-    how = min(stored, key=lambda way: len(stored[way]))
-    return INTEGERS_HEAD.pack(len(numbers), how) + stored[how]
+    return min((_pack_in(how, numbers) for how in _ways_for(numbers)), key=len)
 
 
 def unpack_integers(buffer, at):
@@ -387,8 +409,9 @@ def to_zigzag(numbers):
 
 def from_zigzag(numbers):
     """Undo `to_zigzag`, for an array of uint64."""
-    half = (numbers >> np.uint64(1)).astype(np.int64)
-    return half ^ -(numbers & np.uint64(1)).astype(np.int64)
+    signs = -(numbers & np.uint64(1)).astype(np.int64)
+    # In one line, NumPy writes the result over the halves and needs no further memory.
+    return (numbers >> np.uint64(1)).astype(np.int64) ^ signs
 
 
 def to_recent_places(values):
@@ -453,3 +476,86 @@ def from_recent_places(places, new):
     if next(waiting, None) is not None:
         raise ValueError(DAMAGED)
     return values
+
+
+# ---- a column of a table
+
+
+def _pieces(numbers):
+    """Take pieces from all over a long column."""
+    starts = np.linspace(0, len(numbers) - NUMBERS_IN_A_PIECE, PIECES).astype(np.int64)
+    return np.concatenate([numbers[i : i + NUMBERS_IN_A_PIECE] for i in starts])
+
+
+def pack_column(numbers):
+    """Store a column as its numbers or as its steps, in one of three ways.
+
+    Trade numbers are large, but the step from one to the next is small, so a column can
+    be much shorter as its steps. Of a long column, all six choices are tried on pieces,
+    and only the shortest is made of the whole column. The pieces can mislead. The
+    result is then longer than it could be, but it is never wrong.
+
+    Parameters
+    ----------
+    numbers : array_like of int
+        The column, with numbers that fit into 64 bits with a sign.
+
+    Returns
+    -------
+    bytes
+        `AS_NUMBERS` or `AS_STEPS`, and then what `pack_integers` gives.
+
+    Examples
+    --------
+    The steps of a counter are all 1, so ten thousand numbers take 37 bytes:
+
+    >>> len(pack_column(np.arange(10_000) + 7_000_000))
+    37
+    """
+    numbers = np.asarray(numbers, np.int64)
+    steps = np.diff(numbers, prepend=np.int64(0))
+    choices = []
+    for mark, column in ((AS_NUMBERS, numbers), (AS_STEPS, steps)):
+        codes = to_zigzag(column).astype(np.uint64)
+        choices += [(mark, how, codes) for how in _ways_for(codes)]
+    if len(numbers) <= PIECES * NUMBERS_IN_A_PIECE:
+        return min(
+            (mark + _pack_in(how, codes) for mark, how, codes in choices), key=len
+        )
+    mark, how, codes = min(choices, key=_length_of_pieces)
+    return mark + _pack_in(how, codes)
+
+
+def _length_of_pieces(choice):
+    _, how, codes = choice
+    return len(STORE[how](_pieces(codes)))
+
+
+def unpack_column(buffer, at):
+    """Read what `pack_column` has stored.
+
+    Parameters
+    ----------
+    buffer : bytes-like
+        Where it stands.
+    at : int
+        Where it begins.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray of int64, int)
+        The numbers, and the place behind them in the buffer.
+
+    Raises
+    ------
+    ValueError
+        If the bytes are damaged.
+    """
+    mark = bytes(buffer[at : at + 1])
+    codes, end = unpack_integers(buffer, at + 1)
+    numbers = from_zigzag(codes)
+    if mark == AS_STEPS:
+        return np.cumsum(numbers), end
+    if mark == AS_NUMBERS:
+        return numbers, end
+    raise ValueError(DAMAGED)
