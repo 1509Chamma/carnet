@@ -409,8 +409,9 @@ def to_zigzag(numbers):
 
 def from_zigzag(numbers):
     """Undo `to_zigzag`, for an array of uint64."""
-    half = (numbers >> np.uint64(1)).astype(np.int64)
-    return half ^ -(numbers & np.uint64(1)).astype(np.int64)
+    signs = -(numbers & np.uint64(1)).astype(np.int64)
+    # In one line, NumPy writes the result over the halves and needs no further memory.
+    return (numbers >> np.uint64(1)).astype(np.int64) ^ signs
 
 
 def to_recent_places(values):
