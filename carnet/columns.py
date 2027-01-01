@@ -302,6 +302,8 @@ def _from_two_parts(buffer, at, count):
     larger, at = unpack_bytes(buffer, at)
     if len(in_a_byte) != count or low_bits > MOST_LOW_BITS:
         raise ValueError(DAMAGED)
+    if at + length > len(buffer):
+        raise ValueError(DAMAGED)
     high = np.frombuffer(in_a_byte, np.uint8).astype(np.uint64)
     is_larger = high >= IN_ONE_BYTE
     high[is_larger] = _from_groups(larger, int(is_larger.sum()))

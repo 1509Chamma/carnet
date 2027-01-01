@@ -770,7 +770,7 @@ def load(buf, feed_order=False):
 
 def _load(buf, feed_order):
     feed, meta = _feed_of(buf)
-    if feed is None: raise ValueError('a file from before the Feed interface: unpack it and pack it again to load it as arrays')
+    if feed is None: raise ValueError(ANOTHER_SCHEMA % meta.get('schema'))
     out = dict(venue=meta['venue'], model=meta['model'], symbol=meta['symbol'], price_scale=10.0 ** -meta['price_decimals'], size_scale=10.0 ** -meta['size_decimals'])
     x = _cols_back(level_blocks.read_extra(buf) or {})
     out['records'] = {k: {f: x['rec.%s.%s' % (k, f)] for f in ('line',) + tuple(fs)} for k, fs in feed.records.items() if 'rec.%s.line' % k in x}

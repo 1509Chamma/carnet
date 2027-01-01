@@ -388,17 +388,29 @@ LP_EXPORT int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int6
    (huf_dec_n: src must have 64 readable bytes after slen). */
 typedef int64_t (*hufdec_t)(const uint8_t *, int64_t, uint8_t *, int64_t);
 static hufdec_t ZD;      /* zstd pieces: the caller's decoder (Python's zstandard through a callback); returns bytes written or < 0 */
+/* How a stretch of bytes is stored, as in carnet/columns.py. */
+enum { AS_THEY_ARE = 0, HUFFMAN = 2, ONE_BYTE_REPEATED = 3, ZSTANDARD = 4 };
+/* Whether `stored` bytes can stand for `length` bytes, as far as their number says it. */
+static int fits(uint8_t how, uint32_t stored, uint32_t length) {
+    switch (how) {
+    case AS_THEY_ARE: return stored == length;
+    case ONE_BYTE_REPEATED: return stored > 0 || length == 0;
+    case HUFFMAN: return length <= 8 * (uint64_t)stored; /* each byte takes at least one bit */
+    case ZSTANDARD: return 1;                            /* its decoder checks the length */
+    default: return 0;
+    }
+}
 static int64_t sec_unhb(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, uint8_t **raw, int64_t *rl) {
     if (*o + 9 > len) return -1;
     uint8_t f = b[*o]; uint32_t st, rw; memcpy(&st, b + *o + 1, 4); memcpy(&rw, b + *o + 5, 4); *o += 9;
     if ((int64_t)st > len - *o || rw > (1u << 31)) return -1;
-    const uint8_t *y = b + *o; int64_t L;
-    if (f == 0) L = st; else if (f == 3) L = st ? rw : 0; else if (f == 2 || f == 4) L = rw; else return -1;
-    if (f == 4 && !ZD) return -2;
+    if (!fits(f, st, rw)) return -1;
+    const uint8_t *y = b + *o; const int64_t L = rw;
+    if (f == ZSTANDARD && !ZD) return -2;
     uint8_t *r = malloc((size_t)L + 80); if (!r) return -1; memset(r + L, 0, 80);
-    if (f == 0) memcpy(r, y, st);
-    else if (f == 3) memset(r, L ? y[0] : 0, (size_t)L);
-    else if (f == 4) { if (ZD(y, (int64_t)st, r, (int64_t)rw) != (int64_t)rw) { free(r); return -1; } }
+    if (f == AS_THEY_ARE) memcpy(r, y, st);
+    else if (f == ONE_BYTE_REPEATED) memset(r, L ? y[0] : 0, (size_t)L);
+    else if (f == ZSTANDARD) { if (ZD(y, (int64_t)st, r, (int64_t)rw) != (int64_t)rw) { free(r); return -1; } }
     else { uint8_t *src = malloc((size_t)st + 80); if (!src) { free(r); return -1; } memcpy(src, y, st); memset(src + st, 0, 80);
            int64_t got = hd(src, (int64_t)st, r, (int64_t)rw); free(src); if (got < 0) { free(r); return -1; } }
     *o += st; *raw = r; *rl = L; return 0;
@@ -425,10 +437,10 @@ static int64_t sec_dec(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, u
         uint8_t sft = b[q]; uint32_t rn; memcpy(&rn, b + q + 1, 4); q += 5;
         if ((rc = sec_unhb(b, len, &q, hd, &r1, &l1))) return rc;
         if ((rc = sec_unhb(b, len, &q, hd, &r2, &l2))) { free(r1); return rc; }
-        int64_t have = len - q < (int64_t)rn ? len - q : (int64_t)rn; if (have < 0) have = 0;      /* as Python's slice: a cut stream gives fewer bytes */
-        uint8_t *low = malloc((size_t)have + 8); if (!low) { free(r1); free(r2); return -1; } memcpy(low, b + q, (size_t)have); memset(low + have, 0, 8); q += rn;
+        if ((int64_t)rn > len - q) { free(r1); free(r2); return -1; }      /* the lower bits are cut off */
+        uint8_t *low = malloc((size_t)rn + 8); if (!low) { free(r1); free(r2); return -1; } memcpy(low, b + q, (size_t)rn); memset(low + rn, 0, 8); q += rn;
         if (l1 != (int64_t)n || sft > 20) { free(r1); free(r2); free(low); return -1; }
-        v = malloc((size_t)n * 8 + 8); int64_t bad = !v || ws_shift(r1, n, r2, l2, low, have + 8, sft, v) < 0; free(low); free(r2);
+        v = malloc((size_t)n * 8 + 8); int64_t bad = !v || ws_shift(r1, n, r2, l2, low, (int64_t)rn + 8, sft, v) < 0; free(low); free(r2);
         if (bad) { free(r1); free(v); return -1; }
     } else return -2;
     free(r1); *out = v; *cnt = n; *o = q; return 0;

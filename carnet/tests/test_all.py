@@ -29,6 +29,8 @@ def _packed_in_another_form():
 def test_a_recording_packed_in_another_form_is_refused():
     with pytest.raises(ValueError, match='version of carnet that packed it'):
         carnet.unpack(_packed_in_another_form())
+    with pytest.raises(ValueError, match='version of carnet that packed it'):
+        carnet.load(_packed_in_another_form())
 
 def test_every_venue_round_trip_and_load():
     for name, src in (('bybit', 'synth_bybit.jsonl'), ('coinbase', 'synth_coinbase.jsonl'), ('kraken', 'synth_kraken_a.jsonl')):
